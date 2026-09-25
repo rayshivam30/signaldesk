@@ -1,0 +1,26 @@
+# .Net
+**/bin/
+**/obj/
+.vs/
+
+# Node
+**/node_modules/
+**/dist/
+
+#Envirnment
+.env 
+.env.*
+!.env.example
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test / coverage
+coverage/
+TestResults/

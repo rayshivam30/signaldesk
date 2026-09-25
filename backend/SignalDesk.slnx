@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="SignalDesk.Api/SignalDesk.Api.csproj" />
+  <Project Path="SignalDesk.Application/SignalDesk.Application.csproj" />
+  <Project Path="SignalDesk.Domain/SignalDesk.Domain.csproj" />
+  <Project Path="SignalDesk.Infrastructure/SignalDesk.Infrastructure.csproj" />
+  <Project Path="SignalDesk.Tests/SignalDesk.Tests.csproj" />
+</Solution>

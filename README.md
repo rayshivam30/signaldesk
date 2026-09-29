@@ -49,7 +49,7 @@ From the repository root, start PostgreSQL, Redis, RabbitMQ, and OpenSearch:
 docker compose up -d
 ```
 
-The checked-in API settings target these local Compose services. They use development-only credentials; replace them through .NET configuration environment variables for any non-local environment.
+The checked-in API settings target these local Compose services. PostgreSQL is published on host port `5433` to avoid collisions with a local PostgreSQL installation. The services use development-only credentials; replace them through .NET configuration environment variables for any non-local environment.
 
 ### Apply database migrations
 

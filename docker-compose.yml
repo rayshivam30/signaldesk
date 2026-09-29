@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: signaldesk
       POSTGRES_PASSWORD: signaldesk_dev_password
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:

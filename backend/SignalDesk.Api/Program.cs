@@ -61,6 +61,12 @@ try
     app.MapHealthChecks("/health", new HealthCheckOptions
     {
         Predicate = _ => true,
+        ResultStatusCodes =
+        {
+            [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy] = StatusCodes.Status200OK,
+            [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
+            [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+        },
         ResponseWriter = async (context, report) =>
         {
             context.Response.ContentType = "application/json";
@@ -74,8 +80,7 @@ try
                     name = entry.Key,
                     status = entry.Value.Status.ToString(),
                     durationMs = entry.Value.Duration.TotalMilliseconds,
-                    description = entry.Value.Description,
-                    error = entry.Value.Exception?.Message
+                    description = entry.Value.Description
                 })
             };
 
@@ -94,4 +99,3 @@ finally
 {
     Log.CloseAndFlush();
 }
-

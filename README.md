@@ -35,4 +35,51 @@ AI-Powered Customer Support Operations Platform.
 
 ## Development
 
-Project setup and development instruction will be documented here as the system evolves.
+### Prerequisites
+
+- .NET 10 SDK
+- Docker Compose
+- Node.js 20 or newer for the frontend
+
+### Start local dependencies
+
+From the repository root, start PostgreSQL, Redis, RabbitMQ, and OpenSearch:
+
+```powershell
+docker compose up -d
+```
+
+The checked-in API settings target these local Compose services. They use development-only credentials; replace them through .NET configuration environment variables for any non-local environment.
+
+### Apply database migrations
+
+From the repository root, restore the local EF tool and apply the migrations:
+
+```powershell
+dotnet tool restore
+dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
+```
+
+EF Core records applied migration IDs in `__EFMigrationsHistory`, so rerunning `database update` is safe and applies only pending migrations.
+
+### Run the API
+
+```powershell
+dotnet run --project backend/SignalDesk.Api
+```
+
+The API listens on `http://localhost:5141` in the Development launch profile. Check `GET /` for service information, `GET /health` for dependency status, and `GET /openapi/v1.json` for the development OpenAPI document. Health status is `Unhealthy` with HTTP 503 when a required dependency is unavailable.
+
+### Build and test
+
+```powershell
+dotnet test backend/SignalDesk.slnx
+```
+
+### Run the frontend
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```

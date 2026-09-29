@@ -9,3 +9,4 @@ This directory maintains the immutable history of architectural decisions made f
 | [**ADR-0003**](file:///d:/signaldesk/docs/adr/0003-multi-tenancy-isolation-strategy.md) | Multi-Tenancy Isolation Strategy (Shared DB, Query Filters) | Accepted | 2026-09-29 |
 | [**ADR-0004**](file:///d:/signaldesk/docs/adr/0004-transactional-outbox-with-rabbitmq.md) | Transactional Outbox Pattern for Reliable Event Publishing | Accepted | 2026-09-29 |
 | [**ADR-0005**](file:///d:/signaldesk/docs/adr/0005-optimistic-concurrency-control.md) | Optimistic Concurrency Control for Ticket Operations | Accepted | 2026-09-29 |
+| [**ADR-0006**](0006-jwt-authentication-and-role-claims.md) | JWT Authentication and Role Claims | Accepted | 2026-09-29 |

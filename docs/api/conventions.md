@@ -13,6 +13,16 @@ https://api.signaldesk.internal/api/v1/{resource}
 * **Authentication**: Authorization header with Bearer JWT: `Authorization: Bearer <token>`
 * **Tenant Identification**: The tenant/organization is derived strictly from the verified JWT claims (`tenant_id`), **never** from client-supplied URL path or query params.
 
+### Authentication and tenant identity
+
+- `POST /api/v1/auth/register-organization` creates an organization and its first `OrganizationAdmin` account. The initial password must be 12–128 characters.
+- `POST /api/v1/auth/login` accepts `organizationSlug`, `email`, and `password`. Invalid organization, user, password, or inactive account all return the same `401 Unauthorized` response.
+- Successful authentication returns a short-lived signed JWT. Send it as `Authorization: Bearer <token>`.
+- The API validates the signature (HS256), issuer, audience, and expiry. The organization context comes only from the signed `tenant_id` claim. `X-Tenant-Id` is ignored.
+- Tenant-scoped reads with no authenticated tenant return no rows; writes without a tenant or with a mismatched tenant are rejected.
+- `POST /api/v1/organization/users` creates a user inside the caller's tenant and requires the `OrganizationAdmin` role. Ticket endpoints require an authenticated support role; ticket assignment requires `OrganizationAdmin` or `SupportManager`.
+- The development signing key is local-only. Non-development deployments must supply `Authentication__Jwt__SigningKey` (at least 32 bytes), `Authentication__Jwt__Issuer`, and `Authentication__Jwt__Audience` through configuration.
+
 ---
 
 ## 2. Standard Response Envelopes

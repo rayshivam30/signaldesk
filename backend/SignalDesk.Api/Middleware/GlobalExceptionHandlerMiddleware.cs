@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SignalDesk.Application.Common.Exceptions;
 
 namespace SignalDesk.Api.Middleware;
@@ -88,6 +89,19 @@ public class GlobalExceptionHandlerMiddleware
                     Instance = context.Request.Path
                 };
                 _logger.LogWarning(concurrencyEx, "Optimistic concurrency collision on {Path} (TraceId: {TraceId})", context.Request.Path, traceId);
+                break;
+
+            case DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } uniqueViolation:
+                statusCode = StatusCodes.Status409Conflict;
+                problemDetails = new ProblemDetails
+                {
+                    Type = "https://signaldesk.io/errors/conflict",
+                    Title = "Resource Conflict",
+                    Status = statusCode,
+                    Detail = "A resource with the same unique value already exists.",
+                    Instance = context.Request.Path
+                };
+                _logger.LogWarning(uniqueViolation, "Unique constraint conflict on {Path} (TraceId: {TraceId})", context.Request.Path, traceId);
                 break;
 
             default:

@@ -13,7 +13,8 @@ public static class TicketEndpoints
     public static void MapTicketEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/tickets")
-            .WithTags("Tickets");
+            .WithTags("Tickets")
+            .RequireAuthorization("SupportStaff");
 
         // GET /api/v1/tickets
         group.MapGet("/", async (
@@ -85,6 +86,7 @@ public static class TicketEndpoints
         })
         .WithName("AssignTicket")
         .WithSummary("Assign a ticket to an agent or team")
+        .RequireAuthorization("TicketAssignment")
         .Produces<ApiResponse<TicketDto>>()
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status404NotFound)
@@ -95,14 +97,25 @@ public static class TicketEndpoints
             Guid id,
             [FromBody] AddTicketMessageRequest request,
             IMediator mediator,
+            HttpContext context,
             CancellationToken ct) =>
         {
+            if (request.MessageType is not (MessageType.AgentReply or MessageType.InternalNote))
+                throw new SignalDesk.Application.Common.Exceptions.ValidationException(
+                    new[] { new FluentValidation.Results.ValidationFailure(nameof(request.MessageType), "Support users can post an agent reply or internal note.") });
+
+            var senderUserId = Guid.TryParse(
+                context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+                out var actorId)
+                ? actorId
+                : (Guid?)null;
+
             var command = new AddTicketMessageCommand(
                 id,
-                request.SenderUserId,
-                request.SenderType,
+                senderUserId,
+                "Agent",
                 request.MessageType,
-                request.IsCustomerVisible,
+                request.MessageType == MessageType.AgentReply,
                 request.Body);
 
             var result = await mediator.Send(command, ct);
@@ -137,5 +150,5 @@ public static class TicketEndpoints
 // Request DTOs
 // ---------------------
 public record AssignTicketRequest(Guid? AgentId, Guid? TeamId);
-public record AddTicketMessageRequest(Guid? SenderUserId, string SenderType, MessageType MessageType, bool IsCustomerVisible, string Body);
+public record AddTicketMessageRequest(MessageType MessageType, string Body);
 public record ResolveTicketRequest(string ResolutionCategory, string ResolutionNotes);

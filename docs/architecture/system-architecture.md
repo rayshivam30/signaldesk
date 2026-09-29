@@ -70,7 +70,7 @@ flowchart TB
 
 | Bounded Context | Core Responsibility | Key Entities / Aggregates | Inter-Context Communication |
 | :--- | :--- | :--- | :--- |
-| **1. Identity & Tenancy** | Authentication, user credential validation, JWT issuance, tenant boundaries. | `Organization`, `User`, `Role`, `UserRole`, `Team` | Provides authenticated `TenantContext` to all requests. |
+| **1. Identity & Tenancy** | Authentication, password verification, JWT issuance, role policies, tenant boundaries. | `Organization`, `User`, `Role`, `UserRole`, `Team` | Provides validated authenticated identity and tenant context to protected requests. |
 | **2. Ticketing Core** | Ticket ingestion, conversation timeline, assignment, state machine, tags. | `Ticket`, `TicketMessage`, `TicketEvent`, `Assignment`, `Customer` | Publishes `TicketCreated`, `TicketAssigned`, `TicketMessageAdded`, `TicketStatusChanged`. |
 | **3. Knowledge Base** | Article authoring, categories, approval status, document chunking. | `KnowledgeArticle`, `KnowledgeChunk` | Publishes `KnowledgeArticlePublished`, `KnowledgeArticleUpdated`. |
 | **4. AI Pipeline** | Asynchronous intent triage, category detection, sentiment scoring, draft suggestions. | `AIRun`, `AIModelVersion`, `AITemplate` | Subscribes to `TicketCreated`; publishes `AIAnalysisCompleted`. |

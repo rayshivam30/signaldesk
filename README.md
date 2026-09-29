@@ -70,6 +70,10 @@ dotnet run --project backend/SignalDesk.Api
 
 The API listens on `http://localhost:5141` in the Development launch profile. Check `GET /` for service information, `GET /health` for dependency status, and `GET /openapi/v1.json` for the development OpenAPI document. Health status is `Unhealthy` with HTTP 503 when a required dependency is unavailable.
 
+### Identity and access
+
+Create an organization and its first administrator with `POST /api/v1/auth/register-organization`, then sign in with `POST /api/v1/auth/login`. Send the returned JWT as `Authorization: Bearer <token>` for protected endpoints. Ticket routes require a support role; creating tenant users requires `OrganizationAdmin`. See [API conventions](docs/api/conventions.md) for request details and [the Phase 4 review](docs/architecture/phase-4-exit-review.md) for the security model.
+
 ### Build and test
 
 ```powershell

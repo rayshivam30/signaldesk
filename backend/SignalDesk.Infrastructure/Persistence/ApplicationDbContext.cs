@@ -42,17 +42,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 var parameter = Expression.Parameter(entityType.ClrType, "e");
                 var property = Expression.Property(parameter, nameof(ITenantScoped.OrganizationId));
                 
-                // e => !_tenantContext.OrganizationId.HasValue || e.OrganizationId == _tenantContext.OrganizationId.Value
                 var tenantIdExpr = Expression.Property(
                     Expression.Constant(this),
                     nameof(CurrentTenantId));
 
-                var hasValueExpr = Expression.Property(tenantIdExpr, nameof(Nullable<Guid>.HasValue));
-                var valueExpr = Expression.Property(tenantIdExpr, nameof(Nullable<Guid>.Value));
-
-                var notHasValue = Expression.Not(hasValueExpr);
-                var equalsTenant = Expression.Equal(property, valueExpr);
-                var filter = Expression.OrElse(notHasValue, equalsTenant);
+                var scopedOrganizationId = Expression.Convert(property, typeof(Guid?));
+                var filter = Expression.Equal(scopedOrganizationId, tenantIdExpr);
 
                 var lambda = Expression.Lambda(filter, parameter);
                 modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
@@ -62,12 +57,25 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     public Guid? CurrentTenantId => _tenantContext.OrganizationId;
 
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        var entries = ChangeTracker.Entries<AuditableEntity>();
+        PrepareChanges();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        PrepareChanges();
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void PrepareChanges()
+    {
         var now = DateTimeOffset.UtcNow;
 
-        foreach (var entry in entries)
+        foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
         {
             if (entry.State == EntityState.Added)
             {
@@ -80,18 +88,22 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             }
         }
 
-        // Auto-assign Tenant ID for new ITenantScoped entities if not explicitly specified
-        if (_tenantContext.OrganizationId.HasValue)
+        foreach (var entry in ChangeTracker.Entries<ITenantScoped>())
         {
-            var tenantEntries = ChangeTracker.Entries<ITenantScoped>()
-                .Where(e => e.State == EntityState.Added && e.Entity.OrganizationId == Guid.Empty);
+            if (entry.Entity is AuditLog && entry.State is EntityState.Modified or EntityState.Deleted)
+                throw new InvalidOperationException("Audit log entries are append-only.");
 
-            foreach (var entry in tenantEntries)
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             {
-                entry.Entity.OrganizationId = _tenantContext.OrganizationId.Value;
+                if (!_tenantContext.OrganizationId.HasValue)
+                    throw new InvalidOperationException("A tenant context is required to write tenant-scoped data.");
+
+                if (entry.State == EntityState.Added && entry.Entity.OrganizationId == Guid.Empty)
+                    entry.Entity.OrganizationId = _tenantContext.OrganizationId.Value;
+
+                if (entry.Entity.OrganizationId != _tenantContext.OrganizationId.Value)
+                    throw new InvalidOperationException("Tenant-scoped data cannot be written for another organization.");
             }
         }
-
-        return await base.SaveChangesAsync(cancellationToken);
     }
 }

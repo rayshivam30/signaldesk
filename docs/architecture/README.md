@@ -1,0 +1,9 @@
+# Architecture & System Design (Phase 2)
+
+This directory contains the core system architecture, data models, and domain boundaries for **SignalDesk**.
+
+---
+
+## Documents
+* [**System Architecture & Bounded Contexts**](file:///d:/signaldesk/docs/architecture/system-architecture.md): High-level topology diagram, modular monolith design, bounded contexts, and failure recovery strategies.
+* [**Entity Relationship Diagram (ERD) & Domain Model**](file:///d:/signaldesk/docs/architecture/erd.md): PostgreSQL 18 entity relationships, table schemas, indexes, and concurrency tokens.

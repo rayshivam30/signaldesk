@@ -1,0 +1,123 @@
+# API Conventions & Guidelines
+
+This document specifies the global conventions for all REST APIs in **SignalDesk**.
+
+---
+
+## 1. URL Structure & Versioning
+
+All API routes follow URL-based versioning and pluralized resource naming:
+```
+https://api.signaldesk.internal/api/v1/{resource}
+```
+* **Authentication**: Authorization header with Bearer JWT: `Authorization: Bearer <token>`
+* **Tenant Identification**: The tenant/organization is derived strictly from the verified JWT claims (`tenant_id`), **never** from client-supplied URL path or query params.
+
+---
+
+## 2. Standard Response Envelopes
+
+### Single Resource Response (`200 OK`, `201 Created`)
+```json
+{
+  "data": {
+    "id": "7b049688-dc7d-41ae-9a64-773df0fb8aa6",
+    "ticketNumber": 1042,
+    "subject": "Cannot access billing portal",
+    "status": "Open",
+    "priority": "High",
+    "createdAt": "2026-09-29T10:30:00Z",
+    "version": "AAAAAAAAB9Q="
+  }
+}
+```
+
+### Paginated Collection Response (`200 OK`)
+All collection endpoints return pagination metadata:
+```json
+{
+  "data": [
+    {
+      "id": "7b049688-dc7d-41ae-9a64-773df0fb8aa6",
+      "ticketNumber": 1042,
+      "subject": "Cannot access billing portal",
+      "status": "Open",
+      "priority": "High"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 20,
+    "totalCount": 142,
+    "totalPages": 8,
+    "hasNextPage": true,
+    "hasPreviousPage": false
+  }
+}
+```
+
+---
+
+## 3. Standardized Error Format (RFC 7807 Problem Details)
+
+All `4xx` and `5xx` error responses adhere strictly to the RFC 7807 standard:
+
+### Validation Error (`400 Bad Request`)
+```json
+{
+  "type": "https://signaldesk.io/errors/validation-error",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "detail": "The request payload failed schema validation.",
+  "instance": "/api/v1/tickets",
+  "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "errors": {
+    "Subject": ["'Subject' must not be empty.", "'Subject' must be under 200 characters."],
+    "Priority": ["Invalid priority value. Allowed: Low, Medium, High, Urgent."]
+  }
+}
+```
+
+### Optimistic Concurrency Conflict (`409 Conflict`)
+```json
+{
+  "type": "https://signaldesk.io/errors/concurrency-conflict",
+  "title": "Resource Conflict",
+  "status": 409,
+  "detail": "The ticket has been modified by another user since you loaded it. Please reload the latest ticket state before retrying.",
+  "instance": "/api/v1/tickets/7b049688-dc7d-41ae-9a64-773df0fb8aa6/status",
+  "traceId": "00-8a3c010d8a562d1b-01"
+}
+```
+
+---
+
+## 4. Query Parameters: Filtering, Sorting, and Pagination
+
+| Parameter | Type | Example | Description |
+| :--- | :--- | :--- | :--- |
+| `page` | Integer | `?page=2` | 1-based page index (default: 1). |
+| `pageSize` | Integer | `?pageSize=25` | Number of items per page (default: 20, max: 100). |
+| `status` | String / Array | `?status=Open,Assigned` | Comma-separated status filters. |
+| `priority` | String | `?priority=High` | Priority filter. |
+| `assignedAgentId`| UUID | `?assignedAgentId=me` or UUID | Filter by assigned agent or current user. |
+| `sort` | String | `?sort=-createdAt` | Field sorting. Prefix `-` denotes descending order. |
+
+---
+
+## 5. Idempotent Retries (`Idempotency-Key`)
+
+For state-mutating operations that clients may retry on network disconnects (e.g. `POST /api/v1/tickets`, `POST /api/v1/tickets/{id}/messages`), clients may supply an `Idempotency-Key` HTTP header:
+
+```http
+POST /api/v1/tickets HTTP/1.1
+Host: api.signaldesk.internal
+Authorization: Bearer <token>
+Idempotency-Key: e116a4e3-30c1-4bcf-a548-d3db6ff91873
+Content-Type: application/json
+```
+
+* **Behavior**:
+  1. The API checks Redis for `idempotency:{tenant_id}:{idempotency_key}`.
+  2. If found, the cached status and payload are immediately returned without re-executing logic.
+  3. If not found, a reservation key is set with a 60-second lock while executing. Upon successful completion, the response is cached for 24 hours.

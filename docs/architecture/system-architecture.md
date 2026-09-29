@@ -21,6 +21,7 @@ flowchart TB
             KnowledgeCtx["Knowledge Base"]
             SlaCtx["SLA & Policies"]
             AuditCtx["Audit & Activity"]
+            AnalyticsCtx["Analytics & Reporting"]
         end
     end
 
@@ -77,6 +78,7 @@ flowchart TB
 | **6. Notifications** | Delivering multi-channel messages (SignalR live events, outbound customer emails). | `Notification`, `NotificationPreference` | Subscribes to ticket and SLA events; coordinates push & email. |
 | **7. Audit & Compliance** | Immutable append-only log of security, authentication, and critical ticket events. | `AuditLog` | Synchronously recorded or subscribed via outbox events. |
 | **8. Search & Retrieval** | Hybrid keyword (BM25) and semantic vector search over tickets and articles. | OpenSearch index projections (`idx-tickets`, `idx-knowledge`) | Projections maintained asynchronously via background consumer. |
+| **9. Analytics & Reporting** | Operational dashboards and tenant-scoped aggregate metrics for workload, SLA performance, and resolution outcomes. | Read models / reporting projections (no transactional ownership) | Consumes committed ticket, assignment, and SLA events; reads projections and never becomes a source of truth. |
 
 ---
 

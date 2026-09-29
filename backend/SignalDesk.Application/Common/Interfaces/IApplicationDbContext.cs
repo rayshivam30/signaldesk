@@ -1,0 +1,19 @@
+using Microsoft.EntityFrameworkCore;
+using SignalDesk.Domain.Entities;
+
+namespace SignalDesk.Application.Common.Interfaces;
+
+public interface IApplicationDbContext
+{
+    DbSet<Organization> Organizations { get; }
+    DbSet<User> Users { get; }
+    DbSet<Team> Teams { get; }
+    DbSet<Customer> Customers { get; }
+    DbSet<Ticket> Tickets { get; }
+    DbSet<TicketMessage> TicketMessages { get; }
+    DbSet<TicketEvent> TicketEvents { get; }
+    DbSet<OutboxMessage> OutboxMessages { get; }
+    DbSet<AuditLog> AuditLogs { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}

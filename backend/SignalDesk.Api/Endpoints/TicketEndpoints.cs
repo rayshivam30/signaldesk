@@ -1,0 +1,141 @@
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+using SignalDesk.Application.Common.Models;
+using SignalDesk.Application.Features.Tickets.Commands;
+using SignalDesk.Application.Features.Tickets.DTOs;
+using SignalDesk.Application.Features.Tickets.Queries;
+using SignalDesk.Domain.Enums;
+
+namespace SignalDesk.Api.Endpoints;
+
+public static class TicketEndpoints
+{
+    public static void MapTicketEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/v1/tickets")
+            .WithTags("Tickets");
+
+        // GET /api/v1/tickets
+        group.MapGet("/", async (
+            [FromQuery] int page,
+            [FromQuery] int pageSize,
+            [FromQuery] TicketStatus? status,
+            [FromQuery] TicketPriority? priority,
+            [FromQuery] Guid? assignedAgentId,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(
+                new GetTicketsQuery(
+                    page <= 0 ? 1 : page,
+                    pageSize <= 0 ? 20 : pageSize,
+                    status,
+                    priority,
+                    assignedAgentId),
+                ct);
+
+            return Results.Ok(result);
+        })
+        .WithName("GetTickets")
+        .WithSummary("List tickets with pagination and filters")
+        .Produces<PagedResult<TicketDto>>();
+
+        // GET /api/v1/tickets/{id}
+        group.MapGet("/{id:guid}", async (Guid id, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetTicketByIdQuery(id), ct);
+            return Results.Ok(new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("GetTicketById")
+        .WithSummary("Get a ticket by ID")
+        .Produces<ApiResponse<TicketDto>>()
+        .Produces(StatusCodes.Status404NotFound);
+
+        // GET /api/v1/tickets/{id}/messages
+        group.MapGet("/{id:guid}/messages", async (Guid id, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetTicketMessagesQuery(id), ct);
+            return Results.Ok(new ApiResponse<IReadOnlyList<TicketMessageDto>> { Data = result });
+        })
+        .WithName("GetTicketMessages")
+        .WithSummary("Get all messages on a ticket")
+        .Produces<ApiResponse<IReadOnlyList<TicketMessageDto>>>()
+        .Produces(StatusCodes.Status404NotFound);
+
+        // POST /api/v1/tickets
+        group.MapPost("/", async ([FromBody] CreateTicketCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return Results.Created($"/api/v1/tickets/{result.Id}", new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("CreateTicket")
+        .WithSummary("Create a new support ticket")
+        .Produces<ApiResponse<TicketDto>>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest);
+
+        // PUT /api/v1/tickets/{id}/assignment
+        group.MapPut("/{id:guid}/assignment", async (
+            Guid id,
+            [FromBody] AssignTicketRequest request,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new AssignTicketCommand(id, request.AgentId, request.TeamId), ct);
+            return Results.Ok(new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("AssignTicket")
+        .WithSummary("Assign a ticket to an agent or team")
+        .Produces<ApiResponse<TicketDto>>()
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
+        // POST /api/v1/tickets/{id}/messages
+        group.MapPost("/{id:guid}/messages", async (
+            Guid id,
+            [FromBody] AddTicketMessageRequest request,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var command = new AddTicketMessageCommand(
+                id,
+                request.SenderUserId,
+                request.SenderType,
+                request.MessageType,
+                request.IsCustomerVisible,
+                request.Body);
+
+            var result = await mediator.Send(command, ct);
+            return Results.Created($"/api/v1/tickets/{id}/messages/{result.Id}", new ApiResponse<TicketMessageDto> { Data = result });
+        })
+        .WithName("AddTicketMessage")
+        .WithSummary("Post a message or reply on a ticket")
+        .Produces<ApiResponse<TicketMessageDto>>(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound);
+
+        // POST /api/v1/tickets/{id}/resolve
+        group.MapPost("/{id:guid}/resolve", async (
+            Guid id,
+            [FromBody] ResolveTicketRequest request,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new ResolveTicketCommand(id, request.ResolutionCategory, request.ResolutionNotes), ct);
+            return Results.Ok(new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("ResolveTicket")
+        .WithSummary("Mark a ticket as resolved")
+        .Produces<ApiResponse<TicketDto>>()
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+    }
+}
+
+// ---------------------
+// Request DTOs
+// ---------------------
+public record AssignTicketRequest(Guid? AgentId, Guid? TeamId);
+public record AddTicketMessageRequest(Guid? SenderUserId, string SenderType, MessageType MessageType, bool IsCustomerVisible, string Body);
+public record ResolveTicketRequest(string ResolutionCategory, string ResolutionNotes);

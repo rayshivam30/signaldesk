@@ -1,7 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SignalDesk.Api.Health;
+using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Infrastructure.Health;
+using SignalDesk.Infrastructure.Persistence;
 
 namespace SignalDesk.Infrastructure;
 
@@ -17,6 +19,22 @@ public static class DependencyInjection
         var openSearchUrl =
             configuration["OpenSearch:Url"]!;
 
+        // Tenant Context
+        services.AddScoped<ITenantContext, TenantContext>();
+
+        // EF Core PostgreSQL DbContext
+        services.AddDbContext<ApplicationDbContext>((sp, options) =>
+        {
+            options.UseNpgsql(postgresConnection, npgsqlOptions =>
+            {
+                npgsqlOptions.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName);
+            });
+        });
+
+        services.AddScoped<IApplicationDbContext>(sp =>
+            sp.GetRequiredService<ApplicationDbContext>());
+
+        // Health Checks & Infrastructure Clients
         services.AddHttpClient(
             "OpenSearch",
             client =>

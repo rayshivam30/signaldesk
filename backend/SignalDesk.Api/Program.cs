@@ -1,38 +1,97 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using SignalDesk.Infrastructure;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Serilog;
+using SignalDesk.Api.Endpoints;
+using SignalDesk.Api.Middleware;
+using SignalDesk.Application;
+using SignalDesk.Infrastructure;
 
-var builder = WebApplication.CreateBuilder(args);
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .CreateBootstrapLogger();
 
-builder.Services.AddSignalDeskInfrastructure(
-    builder.Configuration);
-
-var app = builder.Build();
-
-app.MapGet("/", () => "SignalDesk API");
-
-app.MapHealthChecks("/health", new HealthCheckOptions
+try
 {
-    Predicate = _ => true,
-    ResponseWriter = async (context, report) =>
+    var builder = WebApplication.CreateBuilder(args);
+
+    // Configure Serilog
+    builder.Host.UseSerilog((context, services, configuration) => configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext()
+        .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] [{TraceId}] {Message:lj}{NewLine}{Exception}"));
+
+    // JSON serialization: enums as strings
+    builder.Services.ConfigureHttpJsonOptions(options =>
     {
-        context.Response.ContentType = "application/json";
+        options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    });
 
-        var response = new
+    // OpenAPI
+    builder.Services.AddOpenApi();
+
+    // Add Application & Infrastructure layers
+    builder.Services.AddSignalDeskApplication();
+    builder.Services.AddSignalDeskInfrastructure(builder.Configuration);
+
+    var app = builder.Build();
+
+    // Global RFC 7807 Error Handling
+    app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+
+    // Serilog Request Logging
+    app.UseSerilogRequestLogging();
+
+    // Tenant Resolution
+    app.UseMiddleware<TenantMiddleware>();
+
+    // OpenAPI (dev only)
+    if (app.Environment.IsDevelopment())
+        app.MapOpenApi();
+
+    // Root info endpoint
+    app.MapGet("/", () => Results.Ok(new { name = "SignalDesk API", version = "1.0" }));
+
+    // Domain endpoints
+    app.MapTicketEndpoints();
+
+    // Health Check endpoint
+    app.MapHealthChecks("/health", new HealthCheckOptions
+    {
+        Predicate = _ => true,
+        ResponseWriter = async (context, report) =>
         {
-            status = report.Status.ToString(),
-            checks = report.Entries.Select(entry => new
+            context.Response.ContentType = "application/json";
+
+            var response = new
             {
-                name = entry.Key,
-                status = entry.Value.Status.ToString(),
-                duration = entry.Value.Duration.TotalMilliseconds,
-                description = entry.Value.Description
-            })
-        };
+                status = report.Status.ToString(),
+                totalDurationMs = report.TotalDuration.TotalMilliseconds,
+                checks = report.Entries.Select(entry => new
+                {
+                    name = entry.Key,
+                    status = entry.Value.Status.ToString(),
+                    durationMs = entry.Value.Duration.TotalMilliseconds,
+                    description = entry.Value.Description,
+                    error = entry.Value.Exception?.Message
+                })
+            };
 
-        await context.Response.WriteAsync(
-            JsonSerializer.Serialize(response));
-    }
-});
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(response, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    });
 
-app.Run();
+    app.Run();
+}
+catch (Exception ex) when (ex is not HostAbortedException)
+{
+    Log.Fatal(ex, "SignalDesk Application terminated unexpectedly during startup.");
+}
+finally
+{
+    Log.CloseAndFlush();
+}
+

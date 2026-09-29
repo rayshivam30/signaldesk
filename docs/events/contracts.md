@@ -155,3 +155,18 @@ Dispatched to coordinate multi-channel delivery (email, browser push, SignalR).
   "requestedAt": "2026-09-29T11:05:01Z"
 }
 ```
+
+### 2.9 `KnowledgeArticlePublished` (`signaldesk.knowledge.article.published.v1`)
+Published after an article is approved and becomes available for retrieval. Consumers use the article ID and version to update rebuildable search projections idempotently.
+```json
+{
+  "articleId": "0f89d023-e18e-4a6c-9407-356b26fb51e8",
+  "version": 3,
+  "title": "Restoring billing portal access",
+  "category": "Billing",
+  "publishedAt": "2026-09-29T12:00:00Z",
+  "contentReference": "knowledge-articles/0f89d023-e18e-4a6c-9407-356b26fb51e8/3"
+}
+```
+
+The payload carries a stable content reference rather than duplicating the full article body. Consumers fetch the versioned content through an authorized application boundary. A later edit emits a new version; consumers ignore duplicate or older versions.

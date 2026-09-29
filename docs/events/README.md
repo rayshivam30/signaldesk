@@ -5,4 +5,4 @@ This directory defines the message envelopes, routing keys, and payload schemas 
 ---
 
 ## Documents
-* [**Domain & Integration Event Contracts**](file:///d:/signaldesk/docs/events/contracts.md): Envelope specification, topic naming conventions, and payload contracts for all ticket, SLA, AI, and notification events.
+* [**Domain & Integration Event Contracts**](contracts.md): Envelope specification, topic naming conventions, and payload contracts for ticket, knowledge, SLA, AI, and notification events.

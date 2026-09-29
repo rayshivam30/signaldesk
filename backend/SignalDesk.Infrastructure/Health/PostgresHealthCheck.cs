@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
-namespace SignalDesk.Api.Health;
+namespace SignalDesk.Infrastructure.Health;
 
 public sealed class PostgresHealthCheck : IHealthCheck
 {

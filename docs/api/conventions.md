@@ -118,6 +118,9 @@ Content-Type: application/json
 ```
 
 * **Behavior**:
-  1. The API checks Redis for `idempotency:{tenant_id}:{idempotency_key}`.
-  2. If found, the cached status and payload are immediately returned without re-executing logic.
-  3. If not found, a reservation key is set with a 60-second lock while executing. Upon successful completion, the response is cached for 24 hours.
+  1. Scope the key by verified tenant and operation: `idempotency:{tenant_id}:{operation}:{key}`. Store a hash of the normalized request with it.
+  2. Atomically reserve a new key (Redis `SET NX` with a 60-second lease). The same key with a different request hash returns `409 Conflict`.
+  3. A completed key returns the saved HTTP status and response body without re-executing the operation. Keep completed responses for 24 hours.
+  4. A concurrent request while the reservation is in progress receives `409 Conflict` with a retry-after hint. Expired reservations may be retried; operations must still use database constraints and transactional outbox protection for durable correctness.
+
+Redis is an optimization for replay detection, not the source of truth. If Redis is unavailable, requests that supply an idempotency key fail with `503 Service Unavailable` and a retry hint; requests without a key follow the ordinary endpoint behavior. The API must not claim durable exactly-once execution: clients can retry after the 24-hour retention window, so business-level uniqueness constraints remain necessary where duplicate creation would be harmful.

@@ -18,4 +18,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\SignalDesk.Api\SignalDesk.Api.csproj" />
+    <ProjectReference Include="..\SignalDesk.Application\SignalDesk.Application.csproj" />
+    <ProjectReference Include="..\SignalDesk.Domain\SignalDesk.Domain.csproj" />
+    <ProjectReference Include="..\SignalDesk.Infrastructure\SignalDesk.Infrastructure.csproj" />
+  </ItemGroup>
+
 </Project>

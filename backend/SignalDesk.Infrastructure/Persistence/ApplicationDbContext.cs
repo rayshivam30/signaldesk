@@ -71,6 +71,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    /// <summary>
+    /// Persist outbox message status updates made by the background publisher.
+    /// Bypasses the per-request tenant write guard because this is a system-level
+    /// operation — no user session or tenant context exists in the background worker.
+    /// Only <see cref="OutboxMessage"/> entity changes are expected here.
+    /// </summary>
+    public Task<int> SaveOutboxChangesAsync(CancellationToken cancellationToken = default)
+        => base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+
     private void PrepareChanges()
     {
         var now = DateTimeOffset.UtcNow;

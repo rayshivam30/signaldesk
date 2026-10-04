@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Infrastructure.Health;
+using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
 
 namespace SignalDesk.Infrastructure;
@@ -33,6 +34,18 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(sp =>
             sp.GetRequiredService<ApplicationDbContext>());
+
+        // Outbox service (used by command handlers to enqueue domain events)
+        services.AddScoped<IOutboxService, OutboxService>();
+
+        // RabbitMQ message broker
+        services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+        services.AddSingleton<IMessageBroker, RabbitMqMessageBroker>();
+
+        // Outbox publisher background service
+        services.Configure<OutboxPublisherOptions>(
+            configuration.GetSection(OutboxPublisherOptions.SectionName));
+        services.AddHostedService<OutboxPublisherService>();
 
         // Health Checks & Infrastructure Clients
         services.AddHttpClient(

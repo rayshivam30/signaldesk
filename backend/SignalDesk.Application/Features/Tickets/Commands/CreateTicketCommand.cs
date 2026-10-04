@@ -39,10 +39,12 @@ public class CreateTicketCommandValidator : AbstractValidator<CreateTicketComman
 public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, TicketDto>
 {
     private readonly IApplicationDbContext _db;
+    private readonly IOutboxService _outbox;
 
-    public CreateTicketCommandHandler(IApplicationDbContext db)
+    public CreateTicketCommandHandler(IApplicationDbContext db, IOutboxService outbox)
     {
         _db = db;
+        _outbox = outbox;
     }
 
     public async Task<TicketDto> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
@@ -72,6 +74,20 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
             EventType = "TicketCreated",
             PayloadJson = $"{{\"priority\":\"{request.Priority}\",\"customerId\":\"{request.CustomerId}\"}}"
         });
+
+        // Enqueue outbox event for async downstream processing (AI triage, search indexing)
+        _outbox.Enqueue(
+            eventType: "TicketCreated",
+            aggregateType: "Ticket",
+            aggregateId: ticket.Id.ToString(),
+            organizationId: ticket.OrganizationId,
+            payload: new
+            {
+                ticketId = ticket.Id,
+                subject = ticket.Subject,
+                priority = ticket.Priority.ToString(),
+                customerId = ticket.CustomerId
+            });
 
         await _db.SaveChangesAsync(cancellationToken);
 

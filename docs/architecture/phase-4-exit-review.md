@@ -23,6 +23,6 @@ Reviewed against `SignalDesk_Production_Roadmap.pdf` on 2026-09-29.
 - Live API smoke check against local PostgreSQL/Redis/RabbitMQ/OpenSearch: organization registration returned 201; admin user creation returned 201; agent login succeeded; agent user creation returned 403; anonymous ticket access returned 401; a spoofed `X-Tenant-Id` did not change the token's organization.
 - Verified `OrganizationRegistered`, `LoginSucceeded`, and `UserCreated` audit rows in PostgreSQL. Removed the temporary verification organization and its audit rows afterward.
 
-The signing key in `appsettings.Development.json` is for local development only. Non-development deployments must supply `Authentication__Jwt__SigningKey` (at least 32 bytes), issuer, and audience through deployment configuration.
+The signing key is supplied through local .NET user secrets or protected environment configuration. Non-development deployments must supply `Authentication__Jwt__SigningKey` (at least 32 bytes), issuer, and audience through deployment configuration.
 
 **Result: Phase 4 exit criteria are met for the implemented identity and tenancy slice.**

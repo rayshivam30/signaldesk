@@ -14,7 +14,8 @@ public record GetArticlesQuery(
     int PageSize = 20,
     string? Status = null,
     string? Category = null,
-    string? Search = null
+    string? Search = null,
+    bool PublishedOnly = false
 ) : IRequest<PagedResult<KnowledgeArticleDto>>;
 
 // ---------------------
@@ -32,6 +33,9 @@ public class GetArticlesQueryHandler : IRequestHandler<GetArticlesQuery, PagedRe
         var page     = Math.Max(request.Page, 1);
 
         var query = _db.KnowledgeArticles.AsNoTracking().AsQueryable();
+
+        if (request.PublishedOnly)
+            query = query.Where(article => article.Status == "Published");
 
         if (!string.IsNullOrWhiteSpace(request.Status))
             query = query.Where(a => a.Status == request.Status);

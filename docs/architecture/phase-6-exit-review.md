@@ -54,7 +54,7 @@ Add to environment-specific configuration (or `appsettings.json` for local devel
     "Host": "localhost",
     "Port": 5672,
     "Username": "signaldesk",
-    "Password": "signaldesk_dev_password",
+    "Password": "<locally-configured RabbitMQ password>",
     "ExchangeName": "signaldesk.events"
   },
   "OutboxPublisher": {

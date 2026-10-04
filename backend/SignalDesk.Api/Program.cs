@@ -2,9 +2,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -29,6 +31,11 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.Limits.MaxRequestBodySize = 2 * 1024 * 1024;
+        options.Limits.MaxRequestHeadersTotalSize = 16 * 1024;
+    });
     var serviceName = builder.Configuration["OTEL_SERVICE_NAME"] ?? "signaldesk-api";
     var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
 
@@ -75,6 +82,37 @@ try
         });
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<ITicketRealtimePublisher, SignalRTicketRealtimePublisher>();
+
+    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+    builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
+    {
+        if (allowedOrigins.Length > 0)
+            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()
+                .WithExposedHeaders(CorrelationIdMiddleware.HeaderName);
+    }));
+
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+        options.AddPolicy("registration", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    });
 
     var jwt = builder.Configuration.GetSection("Authentication:Jwt");
     var jwtIssuer = jwt["Issuer"] ?? throw new InvalidOperationException("JWT issuer is not configured.");
@@ -137,10 +175,14 @@ try
 
     // Correlation is established before request logging and response handling.
     app.UseMiddleware<CorrelationIdMiddleware>();
+    app.UseMiddleware<SecurityHeadersMiddleware>();
 
     // Serilog Request Logging
     app.UseSerilogRequestLogging();
 
+    app.UseRouting();
+    app.UseCors("frontend");
+    app.UseRateLimiter();
     app.UseAuthentication();
 
     // Tenant Resolution

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using MediatR;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Api.Security;
@@ -30,8 +31,8 @@ public sealed class IdentityEndpointContractTests
             .OfType<RouteEndpoint>()
             .ToArray();
 
-        AssertRoute(routes, "/api/v1/auth/register-organization", "POST", allowAnonymous: true);
-        AssertRoute(routes, "/api/v1/auth/login", "POST", allowAnonymous: true);
+        AssertRoute(routes, "/api/v1/auth/register-organization", "POST", allowAnonymous: true, rateLimitPolicy: "registration");
+        AssertRoute(routes, "/api/v1/auth/login", "POST", allowAnonymous: true, rateLimitPolicy: "login");
         AssertRoute(routes, "/api/v1/auth/me", "GET", allowAnonymous: false);
         AssertRoute(routes, "/api/v1/organization/users/", "GET", policy: "TicketAssignment");
         AssertRoute(routes, "/api/v1/organization/users/", "POST", policy: "OrganizationAdmin");
@@ -42,7 +43,8 @@ public sealed class IdentityEndpointContractTests
         string path,
         string method,
         bool? allowAnonymous = null,
-        string? policy = null)
+        string? policy = null,
+        string? rateLimitPolicy = null)
     {
         var endpoint = routes.FirstOrDefault(candidate =>
             string.Equals(candidate.RoutePattern.RawText, path, StringComparison.OrdinalIgnoreCase) &&
@@ -57,5 +59,7 @@ public sealed class IdentityEndpointContractTests
         }
         if (policy is not null)
             Assert.Contains(authorize, metadata => metadata.Policy == policy);
+        if (rateLimitPolicy is not null)
+            Assert.Equal(rateLimitPolicy, endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName);
     }
 }

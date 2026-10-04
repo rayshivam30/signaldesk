@@ -43,13 +43,20 @@ AI-Powered Customer Support Operations Platform.
 
 ### Start local dependencies
 
-From the repository root, start PostgreSQL, Redis, RabbitMQ, and OpenSearch:
+Copy the sample environment file and replace its placeholders with unique local
+passwords. Then start PostgreSQL, Redis, RabbitMQ, and OpenSearch:
 
 ```powershell
+Copy-Item .env.example .env
+# Edit .env and replace each `replace-with-...` value.
 docker compose up -d
 ```
 
-The checked-in API settings target these local Compose services. PostgreSQL is published on host port `5433` to avoid collisions with a local PostgreSQL installation. The services use development-only credentials; replace them through .NET configuration environment variables for any non-local environment.
+Compose binds dependency ports to loopback only. PostgreSQL is published on host
+port `5433` to avoid collisions with a local PostgreSQL installation. Configure
+API connection strings and signing keys through .NET user secrets before
+migrating the database or starting the API; see
+[secrets management](docs/security/secrets-management.md).
 
 ### Apply database migrations
 

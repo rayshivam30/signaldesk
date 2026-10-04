@@ -24,11 +24,14 @@ public record CreateTicketCommand(
 // ---------------------
 public class CreateTicketCommandValidator : AbstractValidator<CreateTicketCommand>
 {
+    public const int MaximumDescriptionLength = 50_000;
+
     public CreateTicketCommandValidator()
     {
         RuleFor(x => x.CustomerId).NotEmpty().WithMessage("Customer is required.");
         RuleFor(x => x.Subject).NotEmpty().MaximumLength(300).WithMessage("Subject is required and must be under 300 characters.");
-        RuleFor(x => x.Description).NotEmpty().WithMessage("Description is required.");
+        RuleFor(x => x.Description).NotEmpty().MaximumLength(MaximumDescriptionLength)
+            .WithMessage($"Description is required and must be no more than {MaximumDescriptionLength} characters.");
         RuleFor(x => x.Priority).IsInEnum().WithMessage("Invalid priority value.");
     }
 }

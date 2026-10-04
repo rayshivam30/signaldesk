@@ -7,9 +7,9 @@ services:
     environment:
       POSTGRES_DB: signaldesk
       POSTGRES_USER: signaldesk
-      POSTGRES_PASSWORD: signaldesk_dev_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env file}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -23,7 +23,7 @@ services:
     container_name: signaldesk-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -37,13 +37,13 @@ services:
     container_name: signaldesk-rabbitmq
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: signaldesk
-      RABBITMQ_DEFAULT_PASS: signaldesk_dev_password
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-signaldesk}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in your local .env file}
     command: ["sh", "-c", "rabbitmq-plugins enable --offline rabbitmq_prometheus && rabbitmq-server"]
     ports:
-      - "5672:5672"
-      - "15672:15672"
-      - "15692:15692"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:15692:15692"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -61,7 +61,7 @@ services:
       - DISABLE_SECURITY_PLUGIN=true
       - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     volumes:
       - opensearch_data:/usr/share/opensearch/data
     healthcheck:
@@ -78,8 +78,8 @@ services:
     volumes:
       - ./infrastructure/observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
-      - "4317:4317"
-      - "8889:8889"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:8889:8889"
     depends_on:
       - jaeger
 
@@ -88,7 +88,7 @@ services:
     container_name: signaldesk-jaeger
     profiles: [observability]
     ports:
-      - "16686:16686"
+      - "127.0.0.1:16686:16686"
 
   prometheus:
     image: prom/prometheus:v3.8.0
@@ -99,7 +99,7 @@ services:
       - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     depends_on:
       - otel-collector
       - rabbitmq
@@ -109,15 +109,15 @@ services:
     container_name: signaldesk-grafana
     profiles: [observability]
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: signaldesk_dev_password
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in your local .env file}
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     depends_on:
       - prometheus
 

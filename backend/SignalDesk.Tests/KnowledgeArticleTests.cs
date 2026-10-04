@@ -301,6 +301,35 @@ public class KnowledgeArticleTests
     }
 
     [Fact]
+    public async Task GetArticles_PublishedOnlyModeDoesNotExposeDraftsOrArchivedArticles()
+    {
+        var orgId = Guid.NewGuid();
+        var db = CreateContext(orgId);
+        SeedArticle(db, orgId, status: "Draft", title: "Private draft");
+        SeedArticle(db, orgId, status: "Published", title: "Public guide");
+        SeedArticle(db, orgId, status: "Archived", title: "Archived guide");
+
+        var result = await new GetArticlesQueryHandler(db).Handle(
+            new GetArticlesQuery(PublishedOnly: true), CancellationToken.None);
+
+        var onlyArticle = Assert.Single(result.Data);
+        Assert.Equal("Published", onlyArticle.Status);
+        Assert.Equal("Public guide", onlyArticle.Title);
+    }
+
+    [Fact]
+    public async Task GetArticleById_PublishedOnlyModeReturnsNotFoundForDraft()
+    {
+        var orgId = Guid.NewGuid();
+        var db = CreateContext(orgId);
+        var draft = SeedArticle(db, orgId, status: "Draft");
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            new GetArticleByIdQueryHandler(db).Handle(
+                new GetArticleByIdQuery(draft.Id, PublishedOnly: true), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task GetArticles_SearchByTitle_ReturnsMatching()
     {
         var orgId = Guid.NewGuid();

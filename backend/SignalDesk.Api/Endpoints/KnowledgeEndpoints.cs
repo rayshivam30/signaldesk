@@ -23,6 +23,7 @@ public static class KnowledgeEndpoints
             [FromQuery] string? category,
             [FromQuery] string? search,
             IMediator mediator,
+            HttpContext context,
             CancellationToken ct) =>
         {
             var result = await mediator.Send(
@@ -31,7 +32,8 @@ public static class KnowledgeEndpoints
                     pageSize <= 0 ? 20 : pageSize,
                     status,
                     category,
-                    search),
+                    search,
+                    PublishedOnly: context.User.IsInRole("SupportAgent")),
                 ct);
             return Results.Ok(result);
         })
@@ -53,9 +55,10 @@ public static class KnowledgeEndpoints
         .Produces<ApiResponse<IReadOnlyList<KnowledgeArticleDto>>>();
 
         // GET /api/v1/knowledge/{id}
-        group.MapGet("/{id:guid}", async (Guid id, IMediator mediator, CancellationToken ct) =>
+        group.MapGet("/{id:guid}", async (Guid id, IMediator mediator, HttpContext context, CancellationToken ct) =>
         {
-            var result = await mediator.Send(new GetArticleByIdQuery(id), ct);
+            var result = await mediator.Send(new GetArticleByIdQuery(
+                id, PublishedOnly: context.User.IsInRole("SupportAgent")), ct);
             return Results.Ok(new ApiResponse<KnowledgeArticleDto> { Data = result });
         })
         .WithName("GetArticleById")

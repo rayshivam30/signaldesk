@@ -21,7 +21,7 @@ https://api.signaldesk.internal/api/v1/{resource}
 - The API validates the signature (HS256), issuer, audience, and expiry. The organization context comes only from the signed `tenant_id` claim. `X-Tenant-Id` is ignored.
 - Tenant-scoped reads with no authenticated tenant return no rows; writes without a tenant or with a mismatched tenant are rejected.
 - `POST /api/v1/organization/users` creates a user inside the caller's tenant and requires the `OrganizationAdmin` role. Ticket endpoints require an authenticated support role; ticket assignment requires `OrganizationAdmin` or `SupportManager`.
-- The development signing key is local-only. Non-development deployments must supply `Authentication__Jwt__SigningKey` (at least 32 bytes), `Authentication__Jwt__Issuer`, and `Authentication__Jwt__Audience` through configuration.
+- Local signing keys belong in .NET user secrets or environment variables. Non-development deployments must supply `Authentication__Jwt__SigningKey` (at least 32 bytes), `Authentication__Jwt__Issuer`, and `Authentication__Jwt__Audience` through a secret manager or protected environment configuration.
 
 ---
 

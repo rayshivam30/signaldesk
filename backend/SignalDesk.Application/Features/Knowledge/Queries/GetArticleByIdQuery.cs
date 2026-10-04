@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using SignalDesk.Application.Common.Exceptions;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Application.Features.Knowledge.Commands;
@@ -10,7 +11,7 @@ namespace SignalDesk.Application.Features.Knowledge.Queries;
 // ---------------------
 // Query
 // ---------------------
-public record GetArticleByIdQuery(Guid ArticleId) : IRequest<KnowledgeArticleDto>;
+public record GetArticleByIdQuery(Guid ArticleId, bool PublishedOnly = false) : IRequest<KnowledgeArticleDto>;
 
 // ---------------------
 // Handler
@@ -23,7 +24,10 @@ public class GetArticleByIdQueryHandler : IRequestHandler<GetArticleByIdQuery, K
 
     public async Task<KnowledgeArticleDto> Handle(GetArticleByIdQuery request, CancellationToken cancellationToken)
     {
-        var article = await _db.KnowledgeArticles.FindAsync([request.ArticleId], cancellationToken)
+        var article = await _db.KnowledgeArticles.FirstOrDefaultAsync(
+            candidate => candidate.Id == request.ArticleId &&
+                         (!request.PublishedOnly || candidate.Status == "Published"),
+            cancellationToken)
             ?? throw new NotFoundException(nameof(KnowledgeArticle), request.ArticleId);
 
         return CreateArticleCommandHandler.ToDto(article);

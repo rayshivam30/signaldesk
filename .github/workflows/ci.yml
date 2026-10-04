@@ -49,7 +49,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore Dependencies
-        run: dotnet restore backend/SignalDesk.slnx
+        run: dotnet restore backend/SignalDesk.slnx -p:NuGetAudit=true -p:NuGetAuditLevel=high -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1903%3BNU1904
 
       - name: Build Backend Solution
         run: dotnet build backend/SignalDesk.slnx --configuration Release --no-restore
@@ -84,6 +84,9 @@ jobs:
 
       - name: Install Dependencies
         run: npm ci
+
+      - name: Audit Frontend Dependencies
+        run: npm audit --audit-level=high
 
       - name: Run Linter
         run: npm run lint

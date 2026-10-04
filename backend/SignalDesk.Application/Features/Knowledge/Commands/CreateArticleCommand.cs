@@ -20,14 +20,16 @@ public record CreateArticleCommand(
 // ---------------------
 public class CreateArticleCommandValidator : AbstractValidator<CreateArticleCommand>
 {
+    public const int MaximumContentLength = 100_000;
+
     public CreateArticleCommandValidator()
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(300)
             .WithMessage("Title is required (max 300 characters).");
         RuleFor(x => x.Category).NotEmpty().MaximumLength(100)
             .WithMessage("Category is required (max 100 characters).");
-        RuleFor(x => x.Content).NotEmpty()
-            .WithMessage("Content is required.");
+        RuleFor(x => x.Content).NotEmpty().MaximumLength(MaximumContentLength)
+            .WithMessage($"Content is required and must be no more than {MaximumContentLength} characters.");
     }
 }
 

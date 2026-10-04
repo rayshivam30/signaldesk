@@ -23,6 +23,7 @@ public static partial class IdentityEndpoints
 
         auth.MapPost("/register-organization", RegisterOrganization)
             .AllowAnonymous()
+            .RequireRateLimiting("registration")
             .WithSummary("Create an organization and its first admin account")
             .Produces<AuthResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -30,6 +31,7 @@ public static partial class IdentityEndpoints
 
         auth.MapPost("/login", Login)
             .AllowAnonymous()
+            .RequireRateLimiting("login")
             .WithSummary("Authenticate an organization user")
             .Produces<AuthResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)

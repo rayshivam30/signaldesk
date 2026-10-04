@@ -27,7 +27,7 @@ public class UpdateArticleCommandValidator : AbstractValidator<UpdateArticleComm
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(300);
         RuleFor(x => x.Category).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.Content).NotEmpty();
+        RuleFor(x => x.Content).NotEmpty().MaximumLength(CreateArticleCommandValidator.MaximumContentLength);
     }
 }
 

@@ -143,6 +143,53 @@ public static class TicketEndpoints
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict);
+
+        // POST /api/v1/tickets/{id}/start
+        group.MapPost("/{id:guid}/start", async (Guid id, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new StartWorkCommand(id), ct);
+            return Results.Ok(new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("StartWork")
+        .WithSummary("Move a ticket from Open or Assigned to InProgress")
+        .Produces<ApiResponse<TicketDto>>()
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
+        // POST /api/v1/tickets/{id}/escalate
+        group.MapPost("/{id:guid}/escalate", async (
+            Guid id,
+            [FromBody] EscalateTicketRequest request,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new EscalateTicketCommand(id, request.Reason), ct);
+            return Results.Ok(new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("EscalateTicket")
+        .WithSummary("Escalate an InProgress ticket")
+        .RequireAuthorization("TicketAssignment")
+        .Produces<ApiResponse<TicketDto>>()
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
+
+        // POST /api/v1/tickets/{id}/reopen
+        group.MapPost("/{id:guid}/reopen", async (
+            Guid id,
+            [FromBody] ReopenTicketRequest request,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new ReopenTicketCommand(id, request.Reason), ct);
+            return Results.Ok(new ApiResponse<TicketDto> { Data = result });
+        })
+        .WithName("ReopenTicket")
+        .WithSummary("Reopen a Resolved ticket within the 48-hour window")
+        .Produces<ApiResponse<TicketDto>>()
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status409Conflict);
     }
 }
 
@@ -152,3 +199,5 @@ public static class TicketEndpoints
 public record AssignTicketRequest(Guid? AgentId, Guid? TeamId);
 public record AddTicketMessageRequest(MessageType MessageType, string Body);
 public record ResolveTicketRequest(string ResolutionCategory, string ResolutionNotes);
+public record EscalateTicketRequest(string Reason);
+public record ReopenTicketRequest(string Reason);

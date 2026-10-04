@@ -114,6 +114,8 @@ try
     // Domain endpoints
     app.MapIdentityEndpoints();
     app.MapTicketEndpoints();
+    app.MapCustomerEndpoints();
+    app.MapTeamEndpoints();
 
     // Health Check endpoint
     app.MapHealthChecks("/health", new HealthCheckOptions

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { ticketsApi } from '@/api/tickets'
 import type { AiParsedOutput } from '@/types'
 
@@ -157,6 +158,19 @@ export function AiPanel({ ticketId }: AiPanelProps) {
                   <p style={{ fontSize: '0.66rem', color: 'var(--text-muted)', marginTop: '4px', fontStyle: 'italic' }}>
                     ⚠️ Human review required before sending to customer.
                   </p>
+                </div>
+              )}
+
+              {parsed.knowledgeSources && parsed.knowledgeSources.length > 0 && (
+                <div>
+                  <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '5px' }}>Knowledge sources</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {parsed.knowledgeSources.map(source => (
+                      <Link key={`${source.id}-${source.version}`} to={`/knowledge/${source.id}`} style={{ fontSize: '0.76rem', color: 'var(--text-link)' }}>
+                        {source.title} <span style={{ color: 'var(--text-muted)' }}>· v{source.version}</span>
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               )}
             </>

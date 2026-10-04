@@ -98,6 +98,7 @@ export interface AiParsedOutput {
   urgencyScore?: number
   keySummaryPoints?: string[]
   suggestedResponseDraft?: string
+  knowledgeSources?: Array<{ id: string; version: number; title: string }>
 }
 
 // ── Customer ──────────────────────────────────────────────────────────────────
@@ -133,6 +134,23 @@ export interface UserDto {
   status: string
   teamId: string | null
   createdAt: string
+}
+
+// ── Knowledge ────────────────────────────────────────────────────────────────
+
+export type ArticleStatus = 'Draft' | 'Published' | 'Archived'
+
+export interface KnowledgeArticleDto {
+  id: string
+  organizationId: string
+  title: string
+  category: string
+  content: string
+  status: ArticleStatus
+  version: number
+  publishedAt: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 // ── Common API wrappers ───────────────────────────────────────────────────────

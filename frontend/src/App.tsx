@@ -7,6 +7,7 @@ import { TicketDetailPage } from '@/features/tickets/TicketDetailPage'
 import { UsersPage } from '@/features/admin/UsersPage'
 import { CustomersPage } from '@/features/admin/CustomersPage'
 import { TeamsPage } from '@/features/admin/TeamsPage'
+import { KnowledgePage } from '@/features/knowledge/KnowledgePage'
 import { ProtectedRoute, PublicRoute, AdminRoute } from '@/router/guards'
 
 const queryClient = new QueryClient({
@@ -33,6 +34,8 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/tickets"    element={<TicketListPage />} />
             <Route path="/tickets/:id" element={<TicketDetailPage />} />
+            <Route path="/knowledge" element={<KnowledgePage />} />
+            <Route path="/knowledge/:articleId" element={<KnowledgePage />} />
           </Route>
 
           {/* Admin / Manager only */}

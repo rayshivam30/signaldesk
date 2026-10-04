@@ -10,6 +10,7 @@ interface NavItem {
 
 const agentNav: NavItem[] = [
   { to: '/tickets', icon: '🎫', label: 'Tickets' },
+  { to: '/knowledge', icon: '📚', label: 'Knowledge base' },
 ]
 
 const adminNav: NavItem[] = [

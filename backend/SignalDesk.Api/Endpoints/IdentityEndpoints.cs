@@ -1,11 +1,15 @@
 using System.Net.Mail;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SignalDesk.Api.Security;
 using SignalDesk.Application.Common.Exceptions;
 using SignalDesk.Application.Common.Interfaces;
+using SignalDesk.Application.Common.Models;
+using SignalDesk.Application.Features.Users.DTOs;
+using SignalDesk.Application.Features.Users.Queries;
 using SignalDesk.Domain.Entities;
 using SignalDesk.Domain.Enums;
 
@@ -51,6 +55,14 @@ public static partial class IdentityEndpoints
             .Produces<UserSummary>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        users.MapGet("/", async (IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetUsersQuery(), ct);
+            return Results.Ok(new ApiResponse<IReadOnlyList<UserDto>> { Data = result });
+        })
+            .WithSummary("List all users in the organization")
+            .Produces<ApiResponse<IReadOnlyList<UserDto>>>();
     }
 
     private static async Task<IResult> RegisterOrganization(

@@ -1,8 +1,11 @@
-# API Documentation & Contracts (Phase 2)
+# API documentation and contracts
 
-This directory defines the public and internal REST API conventions, status envelopes, and contract specifications.
+This directory documents REST API conventions and the public API surface.
 
----
+- [API conventions](conventions.md) — URL versioning, success/error envelopes,
+  RFC 7807 problem details, pagination, filtering, authorization, and safe
+  retries.
 
-## Documents
-* [**API Conventions & Guidelines**](file:///d:/signaldesk/docs/api/conventions.md): URL versioning, response envelopes, RFC 7807 problem details, pagination, filtering, and idempotent retries.
+The ASP.NET Core API exposes its development OpenAPI document at
+`/openapi/v1.json`. For local startup, environment configuration, and
+authentication setup, see the [repository README](../../README.md).

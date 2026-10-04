@@ -1,102 +1,118 @@
 # SignalDesk
 
-AI-Powered Customer Support Operations Platform.
+SignalDesk is an AI-assisted customer support operations platform. It combines
+a React/TypeScript web application with a .NET 10 API and background workers.
+PostgreSQL is the source of truth; Redis, RabbitMQ, OpenSearch, and the AI
+provider support optional workflows.
 
-## Tech Stack
+## Repository layout
 
-### Frontend
-- React
-- TypeScript
-- Vite
+- `frontend/` — React, TypeScript, Vite, and Playwright browser journeys.
+- `backend/` — .NET solution, API, domain/application/infrastructure layers,
+  and xUnit tests.
+- `infrastructure/` — local observability configuration and dashboards.
+- `docs/` — requirements, API/event contracts, architecture, security, and
+  operational runbooks.
+- `.github/workflows/ci.yml` — backend/frontend CI, migration bundle, and
+  container scan/publication.
 
-### Backend 
-- C#
-- ASP.NET Core
-- .Net 10
+## Prerequisites
 
-### Infrastructure
-- PostgreSQL
-- Redis
-- RabbitMQ
-- OpenSearch
+- .NET 10 SDK.
+- Node.js 22 and npm.
+- Docker Desktop with Docker Compose.
 
-### AI
-- LLM API
-- Embeddings
-- RAG
+## Start local dependencies
 
-## Project Structure 
-
-- 'frontend/' - React application
-- 'backend/' - ASP.NET Core application
-- 'infrastructure/' - local infrastructure configuration
-- 'docs/' - engineering documentation
-- '.github/' - CI/CD configuration
-
-## Development
-
-### Prerequisites
-
-- .NET 10 SDK
-- Docker Compose
-- Node.js 20 or newer for the frontend
-
-### Start local dependencies
-
-Copy the sample environment file and replace its placeholders with unique local
-passwords. Then start PostgreSQL, Redis, RabbitMQ, and OpenSearch:
+Create a local environment file and replace every placeholder with a unique
+local value. Set `JWT_SIGNING_KEY` to a random value of at least 32 bytes if you
+will run the API container.
 
 ```powershell
 Copy-Item .env.example .env
-# Edit .env and replace each `replace-with-...` value.
+# Edit .env before starting services.
 docker compose up -d
 ```
 
-Compose binds dependency ports to loopback only. PostgreSQL is published on host
-port `5433` to avoid collisions with a local PostgreSQL installation. Configure
-API connection strings and signing keys through .NET user secrets before
-migrating the database or starting the API; see
-[secrets management](docs/security/secrets-management.md).
+Compose binds service ports to loopback. PostgreSQL is available on host port
+5433. The API and background workers are optional; start them with:
 
-To run the API and its background workers in a container instead, set
-`JWT_SIGNING_KEY` in `.env` and run
-`docker compose --profile application up -d --build`. The container listens at
-`http://localhost:5141`. See [deployment and rollback](docs/deployment.md) for
-the CI artifacts and production release sequence.
+```powershell
+docker compose --profile application up -d --build
+```
 
-### Apply database migrations
+The containerized API listens at `http://localhost:5141`. Check `GET /` for
+service information and `GET /health` for PostgreSQL, Redis, RabbitMQ, and
+OpenSearch status. A required dependency failure returns HTTP 503. See
+[deployment and recovery](docs/deployment.md) before changing a running stack.
 
-From the repository root, restore the local EF tool and apply the migrations:
+## Run the backend on the host
+
+Restore the repository-local Entity Framework tool before using `dotnet ef`:
 
 ```powershell
 dotnet tool restore
+dotnet restore backend/SignalDesk.slnx
 dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
-```
-
-EF Core records applied migration IDs in `__EFMigrationsHistory`, so rerunning `database update` is safe and applies only pending migrations.
-
-### Run the API
-
-```powershell
 dotnet run --project backend/SignalDesk.Api
 ```
 
-The API listens on `http://localhost:5141` in the Development launch profile. Check `GET /` for service information, `GET /health` for dependency status, and `GET /openapi/v1.json` for the development OpenAPI document. Health status is `Unhealthy` with HTTP 503 when a required dependency is unavailable.
+Configure the API's database, Redis, RabbitMQ, OpenSearch, and JWT settings
+through .NET user secrets or environment variables. Do not commit `.env` or
+credentials. See [secrets management](docs/security/secrets-management.md).
 
-### Identity and access
-
-Create an organization and its first administrator with `POST /api/v1/auth/register-organization`, then sign in with `POST /api/v1/auth/login`. Send the returned JWT as `Authorization: Bearer <token>` for protected endpoints. Ticket routes require a support role; creating tenant users requires `OrganizationAdmin`. See [API conventions](docs/api/conventions.md) for request details and [the Phase 4 review](docs/architecture/phase-4-exit-review.md) for the security model.
-
-### Build and test
-
-```powershell
-dotnet test backend/SignalDesk.slnx
-```
-
-### Run the frontend
+## Run the frontend
 
 ```powershell
 cd frontend
 npm ci
 npm run dev
 ```
+
+Vite proxies `/api` and `/hubs` to the local API. Set `VITE_API_URL` to use a
+different API origin. The browser tests mock API responses and do not require
+working dependency services.
+
+## Verify changes
+
+From the repository root:
+
+```powershell
+dotnet tool restore
+dotnet restore backend/SignalDesk.slnx
+dotnet build backend/SignalDesk.slnx --configuration Release --no-restore
+dotnet test backend/SignalDesk.slnx --configuration Release --no-build
+```
+
+From `frontend/`:
+
+```powershell
+npm ci
+npm audit --audit-level=high
+npm run lint
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Live PostgreSQL and RabbitMQ integration tests run when
+`SIGNALDESK_TEST_POSTGRES` and `SIGNALDESK_TEST_RABBITMQ_HOST` are configured;
+otherwise xUnit reports them as skipped. CI supplies isolated service
+containers and restores `dotnet-ef` before running migration checks.
+
+Run a bounded local API responsiveness probe with:
+
+```powershell
+node scripts/phase15-load-test.mjs --url=http://localhost:5141/ --duration=15 --concurrency=8
+```
+
+The probe defaults to loopback and only allows remote targets with an explicit
+`--allow-remote` flag. Use staging and test data for authenticated workflows.
+
+## Current delivery status
+
+Phases 0–15 of the [production roadmap](SignalDesk_Production_Roadmap.pdf)
+have exit reviews or delivery notes in `docs/architecture/`. Phase 15 is the
+final phase defined in the current roadmap. The [CI/CD and deployment guide](docs/deployment.md)
+covers release artifacts, health checks, recovery, and known verification
+limits.

@@ -1,35 +1,39 @@
 # SignalDesk frontend
 
-SignalDesk is a React and TypeScript support desk. The Vite app provides
-organization registration and sign-in, ticket workflows, knowledge articles,
-customer and team administration, SLA policies, and notifications.
+The React and TypeScript web app supports organization registration and sign-in,
+ticket workflows, knowledge articles, customer and team administration, SLA
+policies, and notifications.
 
 ## Requirements
 
-- Node.js 22
-- npm
-- The SignalDesk API running locally (by default at `http://localhost:5141`)
+- Node.js 22 and npm.
+- SignalDesk API at `http://localhost:5141` for integrated development.
 
 ## Development
 
-From this directory, install dependencies and start the Vite development server:
+From this directory:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Vite proxies `/api` and `/hubs` requests to the API. Set `VITE_API_URL` to use a
-different API origin.
+Vite proxies `/api` and `/hubs` to the API. Set `VITE_API_URL` to use a
+different API origin. The web app uses the API for authentication and ticket
+data; run the local dependency stack and API using the instructions in the
+[repository README](../README.md).
 
 ## Validation
 
 ```sh
+npm audit --audit-level=high
 npm run lint
 npm run build
+npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser tests use Playwright and mock the API responses. Install Chromium
-with `npx playwright install chromium` before running them locally. CI runs lint,
-build, and browser tests and uploads the Playwright failure traces.
+The Playwright browser journeys mock API responses, so they can run without
+PostgreSQL, Redis, RabbitMQ, OpenSearch, or AI credentials. CI runs dependency
+audit, lint, production build, and the browser journeys, then uploads test
+results when available.

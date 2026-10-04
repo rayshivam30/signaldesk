@@ -1,12 +1,16 @@
-# Architecture Decision Records (ADRs)
+# Architecture decision records
 
-This directory maintains the immutable history of architectural decisions made for **SignalDesk**.
+This directory keeps the accepted architectural decisions that guide
+SignalDesk's implementation.
 
-| ADR ID | Title | Status | Date |
-| :--- | :--- | :---: | :--- |
-| [**ADR-0001**](file:///d:/signaldesk/docs/adr/0001-modular-monolith-architecture.md) | Modular Monolith with Asynchronous Background Workers | Accepted | 2026-09-29 |
-| [**ADR-0002**](file:///d:/signaldesk/docs/adr/0002-postgresql-source-of-truth-projections.md) | PostgreSQL as Source of Truth & Search Projections | Accepted | 2026-09-29 |
-| [**ADR-0003**](file:///d:/signaldesk/docs/adr/0003-multi-tenancy-isolation-strategy.md) | Multi-Tenancy Isolation Strategy (Shared DB, Query Filters) | Accepted | 2026-09-29 |
-| [**ADR-0004**](file:///d:/signaldesk/docs/adr/0004-transactional-outbox-with-rabbitmq.md) | Transactional Outbox Pattern for Reliable Event Publishing | Accepted | 2026-09-29 |
-| [**ADR-0005**](file:///d:/signaldesk/docs/adr/0005-optimistic-concurrency-control.md) | Optimistic Concurrency Control for Ticket Operations | Accepted | 2026-09-29 |
-| [**ADR-0006**](0006-jwt-authentication-and-role-claims.md) | JWT Authentication and Role Claims | Accepted | 2026-09-29 |
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-modular-monolith-architecture.md) | Modular monolith with asynchronous background workers | Accepted |
+| [0002](0002-postgresql-source-of-truth-projections.md) | PostgreSQL as source of truth with derived search projections | Accepted |
+| [0003](0003-multi-tenancy-isolation-strategy.md) | Shared-database multi-tenancy with query filters | Accepted |
+| [0004](0004-transactional-outbox-with-rabbitmq.md) | Transactional outbox for reliable event publishing | Accepted |
+| [0005](0005-optimistic-concurrency-control.md) | Optimistic concurrency for ticket operations | Accepted |
+| [0006](0006-jwt-authentication-and-role-claims.md) | JWT authentication and role claims | Accepted |
+
+See the [system architecture](../architecture/system-architecture.md) for how
+these decisions fit together.

@@ -1,8 +1,10 @@
-# Event Contracts & Asynchronous Messaging (Phase 2)
+# Event contracts and asynchronous messaging
 
-This directory defines the message envelopes, routing keys, and payload schemas for asynchronous events published over RabbitMQ.
+This directory documents RabbitMQ event envelopes, routing keys, payloads, and
+consumer expectations.
 
----
+- [Domain and integration event contracts](contracts.md) — the event envelope
+  and ticket, knowledge, SLA, AI, and notification event payloads.
 
-## Documents
-* [**Domain & Integration Event Contracts**](contracts.md): Envelope specification, topic naming conventions, and payload contracts for ticket, knowledge, SLA, AI, and notification events.
+Consumers must tolerate at-least-once delivery. The transactional outbox retry
+and replay procedures are documented in the [deployment and recovery guide](../deployment.md).

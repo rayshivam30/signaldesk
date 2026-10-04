@@ -66,12 +66,12 @@ export function UsersPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
             {/* Header */}
             <div style={{
-              display: 'grid', gridTemplateColumns: '1fr 160px 100px 80px',
+              display: 'grid', gridTemplateColumns: '1fr 160px 100px',
               gap: '0.75rem', padding: '8px 16px',
               fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.05em',
               textTransform: 'uppercase', color: 'var(--text-muted)',
             }}>
-              <span>User</span><span>Role</span><span>Status</span><span></span>
+              <span>User</span><span>Role</span><span>Status</span>
             </div>
 
             {users.map((u) => (
@@ -92,18 +92,14 @@ export function UsersPage() {
 }
 
 function UserRow({ user, isSelf }: { user: UserDto; isSelf: boolean }) {
-  const [hovered, setHovered] = useState(false)
-
   return (
     <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       style={{
-        display: 'grid', gridTemplateColumns: '1fr 160px 100px 80px',
+        display: 'grid', gridTemplateColumns: '1fr 160px 100px',
         gap: '0.75rem', alignItems: 'center', padding: '12px 16px',
         borderRadius: 'var(--radius-md)',
-        background: hovered ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-        border: `1px solid ${isSelf ? 'var(--accent-glow)' : hovered ? 'var(--border-default)' : 'var(--border-subtle)'}`,
+        background: 'var(--bg-card)',
+        border: `1px solid ${isSelf ? 'var(--accent-glow)' : 'var(--border-subtle)'}`,
         transition: 'all var(--t-fast)',
         animation: 'fadeIn 0.2s ease both',
       }}
@@ -130,8 +126,6 @@ function UserRow({ user, isSelf }: { user: UserDto; isSelf: boolean }) {
         {user.status}
       </span>
 
-      {/* placeholder for future actions */}
-      <div />
     </div>
   )
 }

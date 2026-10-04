@@ -130,6 +130,12 @@ public sealed class OutboxPublisherService : BackgroundService
                     "Outbox: published {EventType} [{MessageId}]",
                     message.EventType, message.Id);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Shutdown cancellation is not a broker failure. Leave the
+                // message pending so the next process can safely retry it.
+                throw;
+            }
             catch (Exception ex)
             {
                 message.RetryCount++;

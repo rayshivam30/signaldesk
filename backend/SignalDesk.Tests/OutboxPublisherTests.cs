@@ -154,6 +154,40 @@ public class OutboxPublisherTests
     }
 
     [Fact]
+    public async Task ProcessBatch_WhenShutdownCancelsPublish_LeavesMessagePendingForNextProcess()
+    {
+        var orgId = Guid.NewGuid();
+        var db = CreateContext(orgId);
+        var message = new OutboxMessage
+        {
+            OrganizationId = orgId,
+            EventType = "TicketCreated",
+            AggregateType = "Ticket",
+            AggregateId = Guid.NewGuid().ToString(),
+            CorrelationId = Guid.NewGuid().ToString(),
+            PayloadJson = "{}",
+            Status = "Pending",
+            RetryCount = 0
+        };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        using var cancellation = new CancellationTokenSource();
+        var service = CreateService(
+            new FakeScopeFactory(db),
+            new CancellingBroker(cancellation));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.ProcessBatchAsync(cancellation.Token));
+
+        var unchanged = await db.OutboxMessages.IgnoreQueryFilters()
+            .SingleAsync(row => row.Id == message.Id);
+        Assert.Equal("Pending", unchanged.Status);
+        Assert.Equal(0, unchanged.RetryCount);
+        Assert.Null(unchanged.ErrorMessage);
+    }
+
+    [Fact]
     public async Task ProcessBatch_AfterMaxRetries_MarksAsFailed()
     {
         var orgId = Guid.NewGuid();
@@ -268,6 +302,27 @@ public class OutboxPublisherTests
             CancellationToken cancellationToken = default,
             string? traceParent = null)
             => throw new InvalidOperationException("Broker unavailable");
+    }
+
+    private sealed class CancellingBroker : IMessageBroker
+    {
+        private readonly CancellationTokenSource _cancellation;
+
+        public CancellingBroker(CancellationTokenSource cancellation) => _cancellation = cancellation;
+
+        public Task PublishAsync(
+            string eventType,
+            string aggregateType,
+            string aggregateId,
+            string correlationId,
+            Guid organizationId,
+            string payloadJson,
+            CancellationToken cancellationToken = default,
+            string? traceParent = null)
+        {
+            _cancellation.Cancel();
+            return Task.FromCanceled(_cancellation.Token);
+        }
     }
 
     private sealed class CapturingBroker : IMessageBroker

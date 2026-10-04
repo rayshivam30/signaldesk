@@ -4,6 +4,7 @@ using SignalDesk.Application.Common.Models;
 using SignalDesk.Application.Features.Tickets.Commands;
 using SignalDesk.Application.Features.Tickets.DTOs;
 using SignalDesk.Application.Features.Tickets.Queries;
+using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Domain.Enums;
 
 namespace SignalDesk.Api.Endpoints;
@@ -39,6 +40,29 @@ public static class TicketEndpoints
         })
         .WithName("GetTickets")
         .WithSummary("List tickets with pagination and filters")
+        .Produces<PagedResult<TicketDto>>();
+
+        group.MapGet("/search", async (
+            [FromQuery] string q,
+            [FromQuery] int page,
+            [FromQuery] int pageSize,
+            [FromQuery] TicketStatus? status,
+            [FromQuery] TicketPriority? priority,
+            [FromQuery] Guid? assignedAgentId,
+            ITenantContext tenant,
+            ITicketSearchService search,
+            CancellationToken ct) =>
+        {
+            if (!tenant.OrganizationId.HasValue)
+                return Results.Unauthorized();
+            var result = await search.SearchAsync(
+                tenant.OrganizationId.Value, q ?? string.Empty, page <= 0 ? 1 : page,
+                pageSize <= 0 ? 20 : pageSize,
+                new TicketSearchFilters(status?.ToString(), priority?.ToString(), assignedAgentId), ct);
+            return Results.Ok(result);
+        })
+        .WithName("SearchTickets")
+        .WithSummary("Search tickets through OpenSearch with a PostgreSQL fallback")
         .Produces<PagedResult<TicketDto>>();
 
         // GET /api/v1/tickets/{id}

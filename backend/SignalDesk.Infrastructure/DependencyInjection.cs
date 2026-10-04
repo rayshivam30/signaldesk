@@ -6,6 +6,7 @@ using SignalDesk.Infrastructure.AI;
 using SignalDesk.Infrastructure.Health;
 using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Search;
 
 namespace SignalDesk.Infrastructure;
 
@@ -72,8 +73,12 @@ public static class DependencyInjection
             "OpenSearch",
             client =>
             {
+                client.BaseAddress = new Uri(openSearchUrl);
                 client.Timeout = TimeSpan.FromSeconds(5);
             });
+
+        services.AddScoped<ITicketSearchService, OpenSearchTicketSearchService>();
+        services.AddHostedService<OpenSearchTicketIndexWorker>();
 
         services.AddSingleton(sp =>
         {

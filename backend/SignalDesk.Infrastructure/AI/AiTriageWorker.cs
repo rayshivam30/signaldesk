@@ -184,13 +184,14 @@ public sealed class AiTriageWorker : BackgroundService
         tenantContext.SetTenant(ticket.OrganizationId);
 
         // Retrieve relevant KB articles for RAG grounding
-        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         var searchQuery = $"{ticket.Subject} {ticket.Description}";
         IReadOnlyList<Application.Features.Knowledge.DTOs.KnowledgeArticleDto> relevantArticles;
         try
         {
-            relevantArticles = await mediator.Send(
-                new SearchArticlesQuery(searchQuery, TopK: 3), cancellationToken);
+            var mediator = scope.ServiceProvider.GetService<IMediator>();
+            relevantArticles = mediator is null
+                ? Array.Empty<Application.Features.Knowledge.DTOs.KnowledgeArticleDto>()
+                : await mediator.Send(new SearchArticlesQuery(searchQuery, TopK: 3), cancellationToken);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {

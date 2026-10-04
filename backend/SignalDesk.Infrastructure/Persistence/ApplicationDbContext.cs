@@ -9,13 +9,16 @@ namespace SignalDesk.Infrastructure.Persistence;
 public class ApplicationDbContext : DbContext, IApplicationDbContext
 {
     private readonly ITenantContext _tenantContext;
+    private readonly ITicketRealtimePublisher? _realtimePublisher;
 
     public ApplicationDbContext(
         DbContextOptions<ApplicationDbContext> options,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        ITicketRealtimePublisher? realtimePublisher = null)
         : base(options)
     {
         _tenantContext = tenantContext;
+        _realtimePublisher = realtimePublisher;
     }
 
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -63,7 +66,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         PrepareChanges();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var changes = GetTicketChanges();
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        PublishTicketChangesAsync(changes, CancellationToken.None).GetAwaiter().GetResult();
+        return result;
     }
 
     public override async Task<int> SaveChangesAsync(
@@ -71,7 +77,42 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         CancellationToken cancellationToken = default)
     {
         PrepareChanges();
-        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var changes = GetTicketChanges();
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await PublishTicketChangesAsync(changes, cancellationToken);
+        return result;
+    }
+
+    private IReadOnlyList<(Guid OrganizationId, Guid TicketId, string ChangeType)> GetTicketChanges()
+    {
+        var changes = new List<(Guid, Guid, string)>();
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
+            if (entry.Entity is Ticket ticket)
+                changes.Add((ticket.OrganizationId, ticket.Id, entry.State == EntityState.Added ? "created" : "updated"));
+            else if (entry.Entity is TicketMessage message)
+                changes.Add((message.OrganizationId, message.TicketId, "message"));
+            else if (entry.Entity is TicketEvent ticketEvent)
+                changes.Add((ticketEvent.OrganizationId, ticketEvent.TicketId, "event"));
+        }
+        return changes.GroupBy(change => (change.Item1, change.Item2))
+            .Select(group =>
+            {
+                var changeType = group.Any(change => change.Item3 == "message") ? "message"
+                    : group.Any(change => change.Item3 == "created") ? "created" : "updated";
+                return (OrganizationId: group.Key.Item1, TicketId: group.Key.Item2, ChangeType: changeType);
+            })
+            .ToArray();
+    }
+
+    private async Task PublishTicketChangesAsync(
+        IReadOnlyList<(Guid OrganizationId, Guid TicketId, string ChangeType)> changes,
+        CancellationToken cancellationToken)
+    {
+        if (_realtimePublisher is null) return;
+        foreach (var (organizationId, ticketId, changeType) in changes)
+            await _realtimePublisher.PublishChangedAsync(organizationId, ticketId, changeType, cancellationToken);
     }
 
     /// <summary>

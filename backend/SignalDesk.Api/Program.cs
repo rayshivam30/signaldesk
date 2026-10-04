@@ -10,7 +10,9 @@ using Serilog;
 using SignalDesk.Api.Security;
 using SignalDesk.Api.Endpoints;
 using SignalDesk.Api.Middleware;
+using SignalDesk.Api.Hubs;
 using SignalDesk.Application;
+using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Domain.Entities;
 using SignalDesk.Domain.Enums;
 using SignalDesk.Infrastructure;
@@ -43,6 +45,8 @@ try
     // Add Application & Infrastructure layers
     builder.Services.AddSignalDeskApplication();
     builder.Services.AddSignalDeskInfrastructure(builder.Configuration);
+    builder.Services.AddSignalR();
+    builder.Services.AddSingleton<ITicketRealtimePublisher, SignalRTicketRealtimePublisher>();
 
     var jwt = builder.Configuration.GetSection("Authentication:Jwt");
     var jwtIssuer = jwt["Issuer"] ?? throw new InvalidOperationException("JWT issuer is not configured.");
@@ -72,6 +76,16 @@ try
                 ClockSkew = TimeSpan.FromSeconds(30),
                 NameClaimType = ClaimTypes.Name,
                 RoleClaimType = ClaimTypes.Role
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var token = context.Request.Query["access_token"];
+                    if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs/tickets"))
+                        context.Token = token;
+                    return Task.CompletedTask;
+                }
             };
     });
     builder.Services.AddAuthorization(options =>
@@ -117,6 +131,7 @@ try
     app.MapCustomerEndpoints();
     app.MapTeamEndpoints();
     app.MapKnowledgeEndpoints();
+    app.MapHub<TicketUpdatesHub>("/hubs/tickets");
 
     // Health Check endpoint
     app.MapHealthChecks("/health", new HealthCheckOptions

@@ -46,6 +46,10 @@ Open Grafana at `http://localhost:3001` (local admin credentials are in `docker-
 - Release solution build: passed with zero warnings and errors.
 - Backend suite: 76 tests passed.
 - `docker compose --profile observability config --quiet`: passed.
-- Container services could not be started as part of this environment's earlier Phase 10 checks because Docker Desktop was unavailable. The collector, exporters, Grafana dashboard, and live end-to-end trace export therefore still need runtime confirmation on a machine with Docker available.
+- Docker Compose runtime verification: PostgreSQL, Redis, RabbitMQ, OpenSearch, the OpenTelemetry Collector, Jaeger, Prometheus, and Grafana all started. API `/health` reported PostgreSQL, Redis, RabbitMQ, and OpenSearch healthy.
+- Prometheus reported both configured scrape targets up and returned API HTTP metrics, RabbitMQ queue metrics, four healthy dependency gauges, and outbox metrics.
+- Grafana's provisioned `SignalDesk Operations` dashboard API returned successfully.
+- A synthetic outbox event referencing a nonexistent ticket produced one Jaeger trace with connected `GET /` → `rabbitmq publish` → `ai triage consume` spans. The test outbox row was removed after verification; no ticket or AI provider data was changed.
+- The collector exporter is configured as `otlp_grpc` to avoid the deprecated `otlp` alias.
 
-**Result: Phase 11 implementation and exit criteria are complete. Live observability stack startup remains environment-level verification.**
+**Result: Phase 11 implementation and exit criteria are met, including live local runtime verification.**

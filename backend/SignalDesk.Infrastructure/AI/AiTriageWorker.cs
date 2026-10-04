@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Diagnostics;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ using SignalDesk.Application.Features.Knowledge.Queries;
 using SignalDesk.Domain.Entities;
 using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Observability;
 
 namespace SignalDesk.Infrastructure.AI;
 
@@ -132,17 +134,60 @@ public sealed class AiTriageWorker : BackgroundService
     {
         var body = Encoding.UTF8.GetString(ea.Body.Span);
         _logger.LogDebug("AI triage received message: {DeliveryTag}", ea.DeliveryTag);
+        ActivityContext? parent = null;
+        if (ea.BasicProperties.Headers?.TryGetValue("traceparent", out var traceHeader) == true)
+        {
+            var traceParent = traceHeader switch
+            {
+                byte[] bytes => Encoding.UTF8.GetString(bytes),
+                string text => text,
+                _ => null
+            };
+            if (ActivityContext.TryParse(traceParent, null, out var parsed)) parent = parsed;
+        }
+        var correlationId = ea.BasicProperties.Headers?.TryGetValue("correlation_id", out var correlationHeader) == true
+            ? correlationHeader switch
+            {
+                byte[] bytes => Encoding.UTF8.GetString(bytes),
+                string text => text,
+                _ => null
+            }
+            : null;
+        using var activity = SignalDeskTelemetry.Activities.StartActivity(
+            "ai triage consume", ActivityKind.Consumer, parent ?? default);
+        activity?.SetTag("messaging.system", "rabbitmq");
+        activity?.SetTag("messaging.destination.name", QueueName);
+        activity?.SetTag("correlation.id", correlationId);
+        using var logScope = _logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["CorrelationId"] = correlationId ?? string.Empty
+        });
+        var workerStopwatch = Stopwatch.StartNew();
 
         try
         {
             await ProcessMessageAsync(body, CancellationToken.None);
             await _channel!.BasicAckAsync(ea.DeliveryTag, multiple: false);
+            SignalDeskTelemetry.WorkerItems.Add(1,
+                new KeyValuePair<string, object?>("worker", "ai_triage"),
+                new KeyValuePair<string, object?>("outcome", "success"));
         }
         catch (Exception ex)
         {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            SignalDeskTelemetry.WorkerErrors.Add(1, new KeyValuePair<string, object?>("worker", "ai_triage"));
+            SignalDeskTelemetry.WorkerItems.Add(1,
+                new KeyValuePair<string, object?>("worker", "ai_triage"),
+                new KeyValuePair<string, object?>("outcome", "error"));
             _logger.LogError(ex, "AI triage failed for delivery {DeliveryTag} — nacking without requeue", ea.DeliveryTag);
             // nack without requeue: message goes to DLQ if configured, otherwise dropped
             await _channel!.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false);
+        }
+        finally
+        {
+            workerStopwatch.Stop();
+            SignalDeskTelemetry.WorkerDuration.Record(workerStopwatch.Elapsed.TotalMilliseconds,
+                new KeyValuePair<string, object?>("worker", "ai_triage"));
         }
     }
 
@@ -210,6 +255,7 @@ public sealed class AiTriageWorker : BackgroundService
         AiTriageResult? result = null;
         string status = "Completed";
         string? errorMessage = null;
+        var aiStopwatch = Stopwatch.StartNew();
 
         // Retry AI call with exponential back-off
         for (int attempt = 1; attempt <= MaxAiRetries; attempt++)
@@ -234,6 +280,9 @@ public sealed class AiTriageWorker : BackgroundService
                 errorMessage = ex.Message[..Math.Min(ex.Message.Length, 2000)];
             }
         }
+        aiStopwatch.Stop();
+        SignalDeskTelemetry.AiRuns.Add(1, new KeyValuePair<string, object?>("outcome", status.ToLowerInvariant()));
+        SignalDeskTelemetry.AiLatency.Record(result?.LatencyMs ?? aiStopwatch.Elapsed.TotalMilliseconds);
 
         // Build parsed output JSON
         var parsedOutput = result is not null

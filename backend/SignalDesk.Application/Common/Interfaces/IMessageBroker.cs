@@ -24,5 +24,6 @@ public interface IMessageBroker
         string correlationId,
         Guid organizationId,
         string payloadJson,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? traceParent = null);
 }

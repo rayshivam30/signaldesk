@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,6 +10,7 @@ using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Domain.Entities;
 using SignalDesk.Domain.Enums;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Observability;
 
 namespace SignalDesk.Infrastructure.Sla;
 
@@ -40,6 +42,7 @@ public sealed class SlaMonitorWorker : BackgroundService
             }
             catch (Exception exception)
             {
+                SignalDeskTelemetry.WorkerErrors.Add(1, new KeyValuePair<string, object?>("worker", "sla_monitor"));
                 _logger.LogError(exception, "SLA evaluation failed; will retry on the next poll.");
             }
 
@@ -49,6 +52,9 @@ public sealed class SlaMonitorWorker : BackgroundService
 
     internal async Task EvaluateAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        using var activity = SignalDeskTelemetry.Activities.StartActivity("sla evaluate", ActivityKind.Internal);
+        var stopwatch = Stopwatch.StartNew();
+        activity?.SetTag("worker.name", "sla_monitor");
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var notifications = scope.ServiceProvider.GetRequiredService<INotificationDispatcher>();
@@ -61,7 +67,12 @@ public sealed class SlaMonitorWorker : BackgroundService
                 ticket.FirstRespondedAt, ticket.Status, ticket.ResolutionSlaPausedAt
             })
             .ToListAsync(cancellationToken);
-        if (tickets.Count == 0) return;
+        if (tickets.Count == 0)
+        {
+            SignalDeskTelemetry.WorkerDuration.Record(stopwatch.Elapsed.TotalMilliseconds,
+                new KeyValuePair<string, object?>("worker", "sla_monitor"));
+            return;
+        }
 
         var ticketIds = tickets.Select(ticket => ticket.Id).ToArray();
         var priorEventRows = await db.TicketEvents.IgnoreQueryFilters()
@@ -102,6 +113,11 @@ public sealed class SlaMonitorWorker : BackgroundService
             _logger.LogInformation(exception, "An SLA event was concurrently recorded; duplicate was discarded.");
             db.ChangeTracker.Clear();
         }
+        SignalDeskTelemetry.WorkerItems.Add(tickets.Count,
+            new KeyValuePair<string, object?>("worker", "sla_monitor"),
+            new KeyValuePair<string, object?>("outcome", "evaluated"));
+        SignalDeskTelemetry.WorkerDuration.Record(stopwatch.Elapsed.TotalMilliseconds,
+            new KeyValuePair<string, object?>("worker", "sla_monitor"));
     }
 
     internal static void EvaluateMetric(ApplicationDbContext db, Guid ticketId, Guid organizationId,
@@ -132,6 +148,7 @@ public sealed class SlaMonitorWorker : BackgroundService
             AggregateType = "Ticket",
             AggregateId = ticketId.ToString(),
             CorrelationId = Guid.NewGuid().ToString("N"),
+            TraceParent = Activity.Current?.Id,
             PayloadJson = JsonSerializer.Serialize(new { ticketId, metric, deadline = deadline.Value, detectedAt = now })
         });
         notifications.QueueSlaNotification(organizationId, ticketId, eventType, metric, deadline.Value, key);

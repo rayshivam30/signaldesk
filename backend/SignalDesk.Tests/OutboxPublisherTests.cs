@@ -216,7 +216,8 @@ public class OutboxPublisherTests
             string correlationId,
             Guid organizationId,
             string payloadJson,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? traceParent = null)
         {
             _log.Add(eventType);
             return Task.CompletedTask;
@@ -232,7 +233,8 @@ public class OutboxPublisherTests
             string correlationId,
             Guid organizationId,
             string payloadJson,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? traceParent = null)
             => throw new InvalidOperationException("Broker unavailable");
     }
 

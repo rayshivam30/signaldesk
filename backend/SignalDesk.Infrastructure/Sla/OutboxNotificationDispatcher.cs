@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Domain.Entities;
 
@@ -29,6 +30,7 @@ public sealed class OutboxNotificationDispatcher(IApplicationDbContext db) : INo
             AggregateType = "Ticket",
             AggregateId = ticketId.ToString(),
             CorrelationId = idempotencyKey,
+            TraceParent = Activity.Current?.Id,
             PayloadJson = JsonSerializer.Serialize(new
             {
                 notificationType = eventType,

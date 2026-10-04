@@ -9,6 +9,7 @@ public class OutboxMessage : BaseEntity, ITenantScoped
     public string AggregateType { get; set; } = string.Empty;
     public string AggregateId { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
+    public string? TraceParent { get; set; }
     public string PayloadJson { get; set; } = "{}";
     public string Status { get; set; } = "Pending"; // "Pending", "Processed", "Failed"
     public int RetryCount { get; set; } = 0;

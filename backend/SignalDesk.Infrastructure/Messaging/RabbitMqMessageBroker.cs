@@ -1,9 +1,11 @@
 using System.Text;
 using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using SignalDesk.Application.Common.Interfaces;
+using SignalDesk.Infrastructure.Observability;
 
 namespace SignalDesk.Infrastructure.Messaging;
 
@@ -35,8 +37,17 @@ public sealed class RabbitMqMessageBroker : IMessageBroker, IAsyncDisposable
         string correlationId,
         Guid organizationId,
         string payloadJson,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? traceParent = null)
     {
+        ActivityContext? parentContext = null;
+        if (ActivityContext.TryParse(traceParent, null, out var parsedParent)) parentContext = parsedParent;
+        using var activity = SignalDeskTelemetry.Activities.StartActivity(
+            "rabbitmq publish", ActivityKind.Producer, parentContext ?? default);
+        activity?.SetTag("messaging.system", "rabbitmq");
+        activity?.SetTag("messaging.destination.name", _options.ExchangeName);
+        activity?.SetTag("messaging.message.type", eventType);
+        activity?.SetTag("correlation.id", correlationId);
         var connection = await GetConnectionAsync(cancellationToken);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
 
@@ -70,7 +81,9 @@ public sealed class RabbitMqMessageBroker : IMessageBroker, IAsyncDisposable
             Headers = new Dictionary<string, object?>
             {
                 ["organization_id"] = organizationId.ToString(),
-                ["aggregate_type"] = aggregateType
+                ["aggregate_type"] = aggregateType,
+                ["correlation_id"] = correlationId,
+                ["traceparent"] = Activity.Current?.Id
             }
         };
 
@@ -84,6 +97,7 @@ public sealed class RabbitMqMessageBroker : IMessageBroker, IAsyncDisposable
             basicProperties: props,
             body: body,
             cancellationToken: cancellationToken);
+        SignalDeskTelemetry.OutboxMessages.Add(1, new KeyValuePair<string, object?>("outcome", "published"));
 
         _logger.LogDebug(
             "Published {EventType} for {AggregateType}/{AggregateId} to exchange {Exchange} with routing key {RoutingKey}",

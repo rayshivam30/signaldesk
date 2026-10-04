@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Infrastructure.Persistence;
+using SignalDesk.Infrastructure.Observability;
 
 namespace SignalDesk.Infrastructure.Messaging;
 
@@ -59,6 +61,7 @@ public sealed class OutboxPublisherService : BackgroundService
             }
             catch (Exception ex)
             {
+                SignalDeskTelemetry.WorkerErrors.Add(1, new KeyValuePair<string, object?>("worker", "outbox_publisher"));
                 _logger.LogError(ex, "Unexpected error in outbox publisher loop — will retry on next interval");
             }
 
@@ -72,21 +75,31 @@ public sealed class OutboxPublisherService : BackgroundService
 
     internal async Task ProcessBatchAsync(CancellationToken cancellationToken)
     {
+        using var batchActivity = SignalDeskTelemetry.Activities.StartActivity("outbox process batch", ActivityKind.Internal);
+        var stopwatch = Stopwatch.StartNew();
+        batchActivity?.SetTag("worker.name", "outbox_publisher");
         // Open a short-lived scope to get a fresh DbContext (scoped lifetime)
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         // Fetch a batch of pending messages ordered oldest-first.
         // IgnoreQueryFilters: outbox worker is cross-tenant; no user session exists here.
-        var pending = await db.OutboxMessages
+        var pendingQuery = db.OutboxMessages
             .IgnoreQueryFilters()
             .Where(m => m.Status == "Pending" && m.RetryCount < MaxRetries)
+            ;
+        SignalDeskTelemetry.SetOutboxPending(await pendingQuery.LongCountAsync(cancellationToken));
+        var pending = await pendingQuery
             .OrderBy(m => m.CreatedAt)
             .Take(_options.BatchSize)
             .ToListAsync(cancellationToken);
 
         if (pending.Count == 0)
+        {
+            SignalDeskTelemetry.WorkerDuration.Record(stopwatch.Elapsed.TotalMilliseconds,
+                new KeyValuePair<string, object?>("worker", "outbox_publisher"));
             return;
+        }
 
         _logger.LogDebug("Outbox: processing {Count} pending message(s)", pending.Count);
 
@@ -103,7 +116,11 @@ public sealed class OutboxPublisherService : BackgroundService
                     message.CorrelationId,
                     message.OrganizationId,
                     message.PayloadJson,
-                    cancellationToken);
+                    cancellationToken,
+                    message.TraceParent);
+                SignalDeskTelemetry.WorkerItems.Add(1,
+                    new KeyValuePair<string, object?>("worker", "outbox_publisher"),
+                    new KeyValuePair<string, object?>("outcome", "success"));
 
                 message.Status = "Processed";
                 message.ProcessedAt = now;
@@ -116,6 +133,8 @@ public sealed class OutboxPublisherService : BackgroundService
             catch (Exception ex)
             {
                 message.RetryCount++;
+                SignalDeskTelemetry.WorkerErrors.Add(1, new KeyValuePair<string, object?>("worker", "outbox_publisher"));
+                SignalDeskTelemetry.OutboxMessages.Add(1, new KeyValuePair<string, object?>("outcome", "retry"));
                 message.ErrorMessage = ex.Message[..Math.Min(ex.Message.Length, 500)];
 
                 if (message.RetryCount >= MaxRetries)
@@ -139,5 +158,7 @@ public sealed class OutboxPublisherService : BackgroundService
         // Persist all status changes using the system save path that
         // bypasses the per-request tenant write guard.
         await db.SaveOutboxChangesAsync(cancellationToken);
+        SignalDeskTelemetry.WorkerDuration.Record(stopwatch.Elapsed.TotalMilliseconds,
+            new KeyValuePair<string, object?>("worker", "outbox_publisher"));
     }
 }

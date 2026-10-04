@@ -6,11 +6,16 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Serilog;
+using Serilog.Formatting.Json;
 using SignalDesk.Api.Security;
 using SignalDesk.Api.Endpoints;
 using SignalDesk.Api.Middleware;
 using SignalDesk.Api.Hubs;
+using SignalDesk.Api.Observability;
 using SignalDesk.Application;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Domain.Entities;
@@ -18,19 +23,22 @@ using SignalDesk.Domain.Enums;
 using SignalDesk.Infrastructure;
 
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console()
+    .WriteTo.Console(new JsonFormatter(renderMessage: true))
     .CreateBootstrapLogger();
 
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    var serviceName = builder.Configuration["OTEL_SERVICE_NAME"] ?? "signaldesk-api";
+    var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
 
     // Configure Serilog
     builder.Host.UseSerilog((context, services, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services)
         .Enrich.FromLogContext()
-        .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] [{TraceId}] {Message:lj}{NewLine}{Exception}"));
+        .Enrich.WithProperty("ServiceName", serviceName)
+        .WriteTo.Console(new JsonFormatter(renderMessage: true)));
 
     // JSON serialization: enums as strings
     builder.Services.ConfigureHttpJsonOptions(options =>
@@ -45,6 +53,26 @@ try
     // Add Application & Infrastructure layers
     builder.Services.AddSignalDeskApplication();
     builder.Services.AddSignalDeskInfrastructure(builder.Configuration);
+    builder.Services.AddHostedService<DependencyHealthMetricsService>();
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(resource => resource.AddService(serviceName, serviceVersion: "1.0.0"))
+        .WithTracing(tracing =>
+        {
+            tracing.AddAspNetCoreInstrumentation()
+                .AddHttpClientInstrumentation()
+                .AddSource(SignalDesk.Infrastructure.Observability.SignalDeskTelemetry.InstrumentationName);
+            if (Uri.TryCreate(otlpEndpoint, UriKind.Absolute, out var traceEndpoint))
+                tracing.AddOtlpExporter(options => options.Endpoint = traceEndpoint);
+        })
+        .WithMetrics(metrics =>
+        {
+            metrics.AddAspNetCoreInstrumentation()
+                .AddHttpClientInstrumentation()
+                .AddRuntimeInstrumentation()
+                .AddMeter(SignalDesk.Infrastructure.Observability.SignalDeskTelemetry.InstrumentationName);
+            if (Uri.TryCreate(otlpEndpoint, UriKind.Absolute, out var metricsEndpoint))
+                metrics.AddOtlpExporter(options => options.Endpoint = metricsEndpoint);
+        });
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<ITicketRealtimePublisher, SignalRTicketRealtimePublisher>();
 
@@ -106,6 +134,9 @@ try
 
     // Global RFC 7807 Error Handling
     app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+
+    // Correlation is established before request logging and response handling.
+    app.UseMiddleware<CorrelationIdMiddleware>();
 
     // Serilog Request Logging
     app.UseSerilogRequestLogging();

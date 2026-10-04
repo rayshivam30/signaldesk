@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Domain.Entities;
 using SignalDesk.Infrastructure.Persistence;
@@ -33,6 +34,7 @@ public sealed class OutboxService : IOutboxService
             AggregateType = aggregateType,
             AggregateId = aggregateId,
             CorrelationId = Guid.NewGuid().ToString(),
+            TraceParent = Activity.Current?.Id,
             PayloadJson = JsonSerializer.Serialize(payload),
             Status = "Pending",
             RetryCount = 0

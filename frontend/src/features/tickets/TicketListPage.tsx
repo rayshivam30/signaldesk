@@ -7,12 +7,13 @@ import type { TicketStatus, TicketPriority, TicketDto } from '@/types'
 import { AppLayout, PageHeader } from '@/components/layout/AppLayout'
 import { StatusBadge, PriorityBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/Input'
+import { Input, Select } from '@/components/ui/Input'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState'
 import { Modal } from '@/components/ui/Modal'
 import { timeAgo } from '@/utils/format'
 import { CreateTicketForm } from './CreateTicketForm'
+import { useTicketRealtime } from '@/hooks/useTicketRealtime'
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
@@ -34,10 +35,13 @@ const PRIORITY_OPTIONS = [
 ]
 
 export function TicketListPage() {
+  useTicketRealtime()
   const [status, setStatus]       = useState<TicketStatus | ''>('')
   const [priority, setPriority]   = useState<TicketPriority | ''>('')
   const [agentId, setAgentId]     = useState('')
   const [page, setPage]           = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
 
   const { data: usersData } = useQuery({ queryKey: ['org-users'], queryFn: usersApi.list })
@@ -49,14 +53,11 @@ export function TicketListPage() {
   ]
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['tickets', status, priority, agentId, page],
-    queryFn: () => ticketsApi.list({
-      page,
-      pageSize: 20,
-      status: status || undefined,
-      priority: priority || undefined,
-      assignedAgentId: agentId || undefined,
-    }),
+    queryKey: ['tickets', status, priority, agentId, page, searchTerm],
+    queryFn: () => {
+      const filters = { page, pageSize: 20, status: status || undefined, priority: priority || undefined, assignedAgentId: agentId || undefined }
+      return searchTerm ? ticketsApi.search(searchTerm, filters) : ticketsApi.list(filters)
+    },
   })
 
   const result = data?.data
@@ -65,6 +66,7 @@ export function TicketListPage() {
 
   function clearFilters() {
     setStatus(''); setPriority(''); setAgentId(''); setPage(1)
+    setSearchInput(''); setSearchTerm('')
   }
 
   return (
@@ -79,6 +81,14 @@ export function TicketListPage() {
             </Button>
           }
         />
+
+        <form onSubmit={event => { event.preventDefault(); setPage(1); setSearchTerm(searchInput.trim()) }}
+          style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', maxWidth: 650 }}>
+          <Input aria-label="Search tickets" placeholder="Search subject, issue, customer…"
+            value={searchInput} onChange={event => setSearchInput(event.target.value)} />
+          <Button type="submit" variant="secondary" disabled={!searchInput.trim()}>Search</Button>
+          {searchTerm && <Button type="button" variant="ghost" onClick={() => { setSearchTerm(''); setSearchInput(''); setPage(1) }}>Clear</Button>}
+        </form>
 
         {/* Filters */}
         <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
@@ -102,7 +112,7 @@ export function TicketListPage() {
 
         {!isLoading && !isError && tickets.length === 0 && (
           <EmptyState icon="🎫" title="No tickets found"
-            description="No tickets match the current filters."
+            description={searchTerm ? `No tickets match “${searchTerm}” and the current filters.` : 'No tickets match the current filters.'}
             action={<Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>}
           />
         )}

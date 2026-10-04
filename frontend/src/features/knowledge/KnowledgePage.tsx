@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -51,9 +51,7 @@ export function KnowledgePage() {
     enabled: Boolean(articleId),
   })
   const linkedArticle = articleQuery.data?.data?.data
-  useEffect(() => {
-    if (linkedArticle) setViewing(linkedArticle)
-  }, [linkedArticle])
+  const activeArticle = viewing ?? (articleId ? linkedArticle ?? null : null)
 
   const articles = semanticQuery
     ? searchQuery.data?.data?.data ?? []
@@ -169,8 +167,8 @@ export function KnowledgePage() {
         />
       </Modal>
 
-      <Modal open={Boolean(viewing)} onClose={() => { setViewing(null); if (articleId) navigate('/knowledge') }} title={viewing?.title ?? 'Article'} width={760}>
-        {viewing && <ArticleDetail article={viewing} canManage={canManage} onEdit={() => { setViewing(null); openEditor(viewing) }} />}
+      <Modal open={Boolean(activeArticle)} onClose={() => { setViewing(null); if (articleId) navigate('/knowledge') }} title={activeArticle?.title ?? 'Article'} width={760}>
+        {activeArticle && <ArticleDetail article={activeArticle} canManage={canManage} onEdit={() => { setViewing(null); openEditor(activeArticle) }} />}
       </Modal>
 
       <ConfirmModal

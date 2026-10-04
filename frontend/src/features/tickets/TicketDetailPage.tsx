@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ticketsApi } from '@/api/tickets'
@@ -15,12 +15,14 @@ import { ErrorState } from '@/components/ui/EmptyState'
 import { formatDateTime, timeAgo, getApiError } from '@/utils/format'
 import { AiPanel } from './AiPanel'
 import { useAuthStore } from '@/stores/authStore'
+import { useTicketRealtime } from '@/hooks/useTicketRealtime'
 
 export function TicketDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuthStore()
+  useTicketRealtime(id)
 
   const [replyBody, setReplyBody] = useState('')
   const [msgType, setMsgType] = useState<MessageType>('AgentReply')
@@ -353,9 +355,13 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 function SlaRow({ label, deadline, met }: { label: string; deadline: string; met: boolean }) {
-  const now = Date.now()
+  const [now, setNow] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const dl = new Date(deadline).getTime()
-  const breached = !met && dl < now
+  const breached = !met && now !== 0 && dl < now
   const color = met ? 'var(--status-resolved-color)' : breached ? 'var(--status-escalated-color)' : 'var(--status-waiting-color)'
 
   return (

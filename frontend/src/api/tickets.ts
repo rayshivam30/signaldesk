@@ -79,4 +79,7 @@ export const ticketsApi = {
 
   reopen: (id: string, data: ReopenTicketPayload) =>
     apiClient.post<ApiResponse<TicketDto>>(`/tickets/${id}/reopen`, data),
+
+  search: (query: string, params: GetTicketsParams = {}) =>
+    apiClient.get<PagedResult<TicketDto>>('/tickets/search', { params: { q: query, ...params } }),
 }

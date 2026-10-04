@@ -89,6 +89,38 @@ public class OutboxPublisherTests
     }
 
     [Fact]
+    public async Task ProcessBatch_PreservesTheEventEnvelopeFieldsForTheBrokerContract()
+    {
+        var organizationId = Guid.NewGuid();
+        var db = CreateContext(organizationId);
+        var message = new OutboxMessage
+        {
+            OrganizationId = organizationId,
+            EventType = "TicketCreated",
+            AggregateType = "Ticket",
+            AggregateId = "ticket-42",
+            CorrelationId = "correlation-42",
+            TraceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            PayloadJson = "{\"ticketId\":\"ticket-42\"}",
+            Status = "Pending"
+        };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        var broker = new CapturingBroker();
+        await CreateService(new FakeScopeFactory(db), broker).ProcessBatchAsync(CancellationToken.None);
+
+        var published = Assert.Single(broker.Messages);
+        Assert.Equal(message.EventType, published.EventType);
+        Assert.Equal(message.AggregateType, published.AggregateType);
+        Assert.Equal(message.AggregateId, published.AggregateId);
+        Assert.Equal(message.CorrelationId, published.CorrelationId);
+        Assert.Equal(message.OrganizationId, published.OrganizationId);
+        Assert.Equal(message.PayloadJson, published.PayloadJson);
+        Assert.Equal(message.TraceParent, published.TraceParent);
+    }
+
+    [Fact]
     public async Task ProcessBatch_WhenBrokerFails_IncrementsRetryCount()
     {
         var orgId = Guid.NewGuid();
@@ -237,6 +269,35 @@ public class OutboxPublisherTests
             string? traceParent = null)
             => throw new InvalidOperationException("Broker unavailable");
     }
+
+    private sealed class CapturingBroker : IMessageBroker
+    {
+        public List<PublishedMessage> Messages { get; } = [];
+
+        public Task PublishAsync(
+            string eventType,
+            string aggregateType,
+            string aggregateId,
+            string correlationId,
+            Guid organizationId,
+            string payloadJson,
+            CancellationToken cancellationToken = default,
+            string? traceParent = null)
+        {
+            Messages.Add(new PublishedMessage(eventType, aggregateType, aggregateId,
+                correlationId, organizationId, payloadJson, traceParent));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed record PublishedMessage(
+        string EventType,
+        string AggregateType,
+        string AggregateId,
+        string CorrelationId,
+        Guid OrganizationId,
+        string PayloadJson,
+        string? TraceParent);
 
     private sealed class FakeScopeFactory : IServiceScopeFactory
     {

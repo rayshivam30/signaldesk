@@ -10,6 +10,35 @@ jobs:
   backend:
     name: Build & Test Backend
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: signaldesk_test
+          POSTGRES_USER: signaldesk_test
+          POSTGRES_PASSWORD: signaldesk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U signaldesk_test -d signaldesk_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: signaldesk_test
+          RABBITMQ_DEFAULT_PASS: signaldesk_test
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SIGNALDESK_TEST_POSTGRES: Host=localhost;Port=5432;Database=signaldesk_test;Username=signaldesk_test;Password=signaldesk_test
+      SIGNALDESK_TEST_RABBITMQ_HOST: localhost
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -37,7 +66,7 @@ jobs:
           if-no-files-found: ignore
 
   frontend:
-    name: Build & Lint Frontend
+    name: Build, Lint & Browser-Test Frontend
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -61,3 +90,19 @@ jobs:
 
       - name: Build Frontend
         run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Frontend Browser Journeys
+        run: npm run test:e2e
+
+      - name: Publish Playwright Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-e2e-results
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: ignore

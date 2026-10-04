@@ -27,6 +27,9 @@ different API origin.
 ```sh
 npm run lint
 npm run build
+npm run test:e2e
 ```
 
-The CI workflow runs both commands after installing the locked dependencies.
+The browser tests use Playwright and mock the API responses. Install Chromium
+with `npx playwright install chromium` before running them locally. CI runs lint,
+build, and browser tests and uploads the Playwright failure traces.

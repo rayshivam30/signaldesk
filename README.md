@@ -58,6 +58,12 @@ API connection strings and signing keys through .NET user secrets before
 migrating the database or starting the API; see
 [secrets management](docs/security/secrets-management.md).
 
+To run the API and its background workers in a container instead, set
+`JWT_SIGNING_KEY` in `.env` and run
+`docker compose --profile application up -d --build`. The container listens at
+`http://localhost:5141`. See [deployment and rollback](docs/deployment.md) for
+the CI artifacts and production release sequence.
+
 ### Apply database migrations
 
 From the repository root, restore the local EF tool and apply the migrations:

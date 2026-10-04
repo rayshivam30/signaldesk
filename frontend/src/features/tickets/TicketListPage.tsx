@@ -31,7 +31,7 @@ const PRIORITY_OPTIONS = [
   { value: 'Low', label: 'Low' },
   { value: 'Medium', label: 'Medium' },
   { value: 'High', label: 'High' },
-  { value: 'Critical', label: 'Critical' },
+  { value: 'Urgent', label: 'Urgent' },
 ]
 
 export function TicketListPage() {

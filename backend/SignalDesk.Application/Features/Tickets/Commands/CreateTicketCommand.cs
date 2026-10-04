@@ -40,11 +40,13 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
 {
     private readonly IApplicationDbContext _db;
     private readonly IOutboxService _outbox;
+    private readonly ISlaPolicyService _slaPolicy;
 
-    public CreateTicketCommandHandler(IApplicationDbContext db, IOutboxService outbox)
+    public CreateTicketCommandHandler(IApplicationDbContext db, IOutboxService outbox, ISlaPolicyService slaPolicy)
     {
         _db = db;
         _outbox = outbox;
+        _slaPolicy = slaPolicy;
     }
 
     public async Task<TicketDto> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
@@ -55,6 +57,8 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
         if (customer is null)
             throw new NotFoundException(nameof(Customer), request.CustomerId);
 
+        var createdAt = DateTimeOffset.UtcNow;
+        var deadlines = _slaPolicy.GetDeadlines(request.Priority, customer.Tier, createdAt);
         var ticket = new Ticket
         {
             CustomerId = request.CustomerId,
@@ -62,6 +66,8 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
             Description = request.Description,
             Priority = request.Priority,
             Status = TicketStatus.Open,
+            FirstResponseDeadline = deadlines.FirstResponseDeadline,
+            ResolutionDeadline = deadlines.ResolutionDeadline,
         };
 
         _db.Tickets.Add(ticket);

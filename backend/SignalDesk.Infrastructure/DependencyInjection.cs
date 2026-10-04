@@ -7,6 +7,7 @@ using SignalDesk.Infrastructure.Health;
 using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Search;
+using SignalDesk.Infrastructure.Sla;
 
 namespace SignalDesk.Infrastructure;
 
@@ -79,6 +80,12 @@ public static class DependencyInjection
 
         services.AddScoped<ITicketSearchService, OpenSearchTicketSearchService>();
         services.AddHostedService<OpenSearchTicketIndexWorker>();
+
+        services.Configure<SlaPolicyOptions>(configuration.GetSection(SlaPolicyOptions.SectionName));
+        services.AddSingleton<ISlaPolicyService, ConfiguredSlaPolicyService>();
+        services.Configure<SlaMonitorOptions>(configuration.GetSection(SlaMonitorOptions.SectionName));
+        services.AddScoped<INotificationDispatcher, OutboxNotificationDispatcher>();
+        services.AddHostedService<SlaMonitorWorker>();
 
         services.AddSingleton(sp =>
         {

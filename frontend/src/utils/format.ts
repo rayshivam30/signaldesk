@@ -67,14 +67,14 @@ export const PRIORITY_LABELS: Record<TicketPriority, string> = {
   Low:      'Low',
   Medium:   'Medium',
   High:     'High',
-  Critical: 'Critical',
+  Urgent:   'Urgent',
 }
 
 export const PRIORITY_STYLES: Record<TicketPriority, { color: string; bg: string }> = {
   Low:      { color: 'var(--priority-low-color)',      bg: 'var(--priority-low-bg)' },
   Medium:   { color: 'var(--priority-medium-color)',   bg: 'var(--priority-medium-bg)' },
   High:     { color: 'var(--priority-high-color)',     bg: 'var(--priority-high-bg)' },
-  Critical: { color: 'var(--priority-critical-color)', bg: 'var(--priority-critical-bg)' },
+  Urgent:   { color: 'var(--priority-critical-color)', bg: 'var(--priority-critical-bg)' },
 }
 
 // ── Misc ──────────────────────────────────────────────────────────────────────

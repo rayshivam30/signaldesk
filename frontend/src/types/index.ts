@@ -9,7 +9,7 @@ export type TicketStatus =
   | 'Resolved'
   | 'Closed'
 
-export type TicketPriority = 'Low' | 'Medium' | 'High' | 'Critical'
+export type TicketPriority = 'Low' | 'Medium' | 'High' | 'Urgent'
 
 export type MessageType = 'CustomerMessage' | 'AgentReply' | 'InternalNote'
 

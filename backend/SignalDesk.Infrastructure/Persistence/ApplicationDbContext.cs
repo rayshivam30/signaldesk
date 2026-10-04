@@ -124,6 +124,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public Task<int> SaveOutboxChangesAsync(CancellationToken cancellationToken = default)
         => base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
 
+    /// <summary>
+    /// Persist SLA worker events across tenants. Only append-only ticket events and outbox rows
+    /// are accepted; business ticket state remains writable only within a tenant request.
+    /// </summary>
+    public Task<int> SaveSlaChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var changes = ChangeTracker.Entries()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToArray();
+        if (changes.Any(entry => entry.State != EntityState.Added ||
+                                 entry.Entity is not TicketEvent and not OutboxMessage))
+            throw new InvalidOperationException("The SLA worker may only append ticket events and outbox messages.");
+        if (changes.Any(entry => entry.Entity is ITenantScoped scoped && scoped.OrganizationId == Guid.Empty))
+            throw new InvalidOperationException("SLA worker records must include an organization ID.");
+
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+    }
+
     private void PrepareChanges()
     {
         var now = DateTimeOffset.UtcNow;

@@ -15,6 +15,8 @@ public interface IApplicationDbContext
     DbSet<AiRun> AiRuns { get; }
     DbSet<KnowledgeArticle> KnowledgeArticles { get; }
     DbSet<KnowledgeArticleChunk> KnowledgeArticleChunks { get; }
+    DbSet<SlaPolicy> SlaPolicies { get; }
+    DbSet<UserNotification> Notifications { get; }
     DbSet<OutboxMessage> OutboxMessages { get; }
     DbSet<AuditLog> AuditLogs { get; }
 

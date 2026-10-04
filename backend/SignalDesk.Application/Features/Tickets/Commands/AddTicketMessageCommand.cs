@@ -73,19 +73,32 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
 
         // Drive ticket state transitions based on message type
         var previousStatus = ticket.Status;
+        var now = DateTimeOffset.UtcNow;
         if (request.MessageType == MessageType.AgentReply && request.IsCustomerVisible)
         {
             // Record first response if not yet recorded
             if (ticket.FirstRespondedAt is null)
-                ticket.FirstRespondedAt = DateTimeOffset.UtcNow;
+                ticket.FirstRespondedAt = now;
 
             ticket.Status = TicketStatus.WaitingForCustomer;
         }
         else if (request.MessageType == MessageType.CustomerMessage &&
                  ticket.Status == TicketStatus.WaitingForCustomer)
         {
+            if (ticket.ResolutionSlaPausedAt is { } pausedAt)
+            {
+                var pausedDuration = now - pausedAt;
+                ticket.ResolutionSlaPausedSeconds += Math.Max(0, (long)pausedDuration.TotalSeconds);
+                if (ticket.ResolutionDeadline is { } deadline)
+                    ticket.ResolutionDeadline = deadline + pausedDuration;
+                ticket.ResolutionSlaPausedAt = null;
+            }
             ticket.Status = TicketStatus.InProgress;
         }
+
+        if (request.MessageType == MessageType.AgentReply && request.IsCustomerVisible &&
+            ticket.ResolutionSlaPausedAt is null)
+            ticket.ResolutionSlaPausedAt = now;
         else if (ticket.Status == TicketStatus.Assigned)
         {
             ticket.Status = TicketStatus.InProgress;

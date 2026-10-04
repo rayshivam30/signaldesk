@@ -363,6 +363,45 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Domain.Entities.SlaPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerTier")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("FirstResponseMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("ResolutionMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "CustomerTier", "Priority")
+                        .IsUnique();
+
+                    b.ToTable("sla_policies", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Domain.Entities.Team", b =>
                 {
                     b.Property<Guid>("Id")
@@ -433,6 +472,12 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("ResolutionDeadline")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ResolutionSlaPausedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ResolutionSlaPausedSeconds")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone");
@@ -620,6 +665,56 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Domain.Entities.UserNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TicketId");
+
+                    b.HasIndex("OrganizationId", "CreatedAt");
+
+                    b.HasIndex("OrganizationId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("notifications", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Domain.Entities.AiRun", b =>
                 {
                     b.HasOne("SignalDesk.Domain.Entities.Organization", "Organization")
@@ -670,6 +765,17 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Article");
+                });
+
+            modelBuilder.Entity("SignalDesk.Domain.Entities.SlaPolicy", b =>
+                {
+                    b.HasOne("SignalDesk.Domain.Entities.Organization", "Organization")
+                        .WithMany("SlaPolicies")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("SignalDesk.Domain.Entities.Team", b =>
@@ -779,6 +885,15 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("SignalDesk.Domain.Entities.UserNotification", b =>
+                {
+                    b.HasOne("SignalDesk.Domain.Entities.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SignalDesk.Domain.Entities.Customer", b =>
                 {
                     b.Navigation("Tickets");
@@ -792,6 +907,8 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SignalDesk.Domain.Entities.Organization", b =>
                 {
                     b.Navigation("Customers");
+
+                    b.Navigation("SlaPolicies");
 
                     b.Navigation("Teams");
 

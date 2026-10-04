@@ -131,6 +131,8 @@ try
     app.MapCustomerEndpoints();
     app.MapTeamEndpoints();
     app.MapKnowledgeEndpoints();
+    app.MapSlaEndpoints();
+    app.MapNotificationEndpoints();
     app.MapHub<TicketUpdatesHub>("/hubs/tickets");
 
     // Health Check endpoint

@@ -26,6 +26,8 @@ public class Ticket : AuditableEntity, ITenantScoped
 
     public DateTimeOffset? FirstResponseDeadline { get; set; }
     public DateTimeOffset? ResolutionDeadline { get; set; }
+    public DateTimeOffset? ResolutionSlaPausedAt { get; set; }
+    public long ResolutionSlaPausedSeconds { get; set; }
     public DateTimeOffset? FirstRespondedAt { get; set; }
     public DateTimeOffset? ResolvedAt { get; set; }
 

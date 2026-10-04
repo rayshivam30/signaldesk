@@ -10,6 +10,18 @@ public sealed class OutboxNotificationDispatcher(IApplicationDbContext db) : INo
     public void QueueSlaNotification(Guid organizationId, Guid ticketId, string eventType, string metric,
         DateTimeOffset deadline, string idempotencyKey)
     {
+        var isBreach = eventType == "SLABreached";
+        db.Notifications.Add(new UserNotification
+        {
+            OrganizationId = organizationId,
+            TicketId = ticketId,
+            EventType = eventType,
+            Title = isBreach ? $"{metric} SLA breached" : $"{metric} SLA at risk",
+            Message = isBreach
+                ? $"The {metric} target was due at {deadline:u}."
+                : $"The {metric} target is due at {deadline:u}.",
+            IdempotencyKey = idempotencyKey
+        });
         db.OutboxMessages.Add(new OutboxMessage
         {
             OrganizationId = organizationId,

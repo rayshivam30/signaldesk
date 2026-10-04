@@ -58,7 +58,7 @@ public sealed class SlaMonitorWorker : BackgroundService
             .Select(ticket => new
             {
                 ticket.Id, ticket.OrganizationId, ticket.FirstResponseDeadline, ticket.ResolutionDeadline,
-                ticket.FirstRespondedAt, ticket.Status
+                ticket.FirstRespondedAt, ticket.Status, ticket.ResolutionSlaPausedAt
             })
             .ToListAsync(cancellationToken);
         if (tickets.Count == 0) return;
@@ -78,7 +78,8 @@ public sealed class SlaMonitorWorker : BackgroundService
             EvaluateMetric(db, ticket.Id, ticket.OrganizationId, "FirstResponse", ticket.FirstResponseDeadline,
                 ticket.FirstRespondedAt is not null, now, riskWindow, priorKeys, notifications);
             EvaluateMetric(db, ticket.Id, ticket.OrganizationId, "Resolution", ticket.ResolutionDeadline,
-                ticket.Status is TicketStatus.Resolved or TicketStatus.Closed, now, riskWindow, priorKeys, notifications);
+                ticket.Status is TicketStatus.Resolved or TicketStatus.Closed || ticket.ResolutionSlaPausedAt.HasValue,
+                now, riskWindow, priorKeys, notifications);
         }
 
         try

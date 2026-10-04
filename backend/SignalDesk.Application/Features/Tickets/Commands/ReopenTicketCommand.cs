@@ -41,10 +41,12 @@ public class ReopenTicketCommandHandler : IRequestHandler<ReopenTicketCommand, T
     private static readonly TimeSpan ReopenWindow = TimeSpan.FromHours(48);
 
     private readonly IApplicationDbContext _db;
+    private readonly ISlaPolicyService _slaPolicy;
 
-    public ReopenTicketCommandHandler(IApplicationDbContext db)
+    public ReopenTicketCommandHandler(IApplicationDbContext db, ISlaPolicyService slaPolicy)
     {
         _db = db;
+        _slaPolicy = slaPolicy;
     }
 
     public async Task<TicketDto> Handle(ReopenTicketCommand request, CancellationToken cancellationToken)
@@ -72,6 +74,14 @@ public class ReopenTicketCommandHandler : IRequestHandler<ReopenTicketCommand, T
 
         ticket.Status = TicketStatus.InProgress;
         ticket.ResolvedAt = null;
+        ticket.ResolutionSlaPausedAt = null;
+        ticket.ResolutionSlaPausedSeconds = 0;
+        if (ticket.Customer is not null)
+        {
+            var deadlines = await _slaPolicy.GetDeadlinesAsync(ticket.OrganizationId, ticket.Priority,
+                ticket.Customer.Tier, DateTimeOffset.UtcNow, cancellationToken);
+            ticket.ResolutionDeadline = deadlines.ResolutionDeadline;
+        }
 
         _db.TicketEvents.Add(new TicketEvent
         {

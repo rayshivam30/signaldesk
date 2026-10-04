@@ -12,4 +12,5 @@ public class Organization : AuditableEntity
     public ICollection<Team> Teams { get; set; } = new List<Team>();
     public ICollection<Customer> Customers { get; set; } = new List<Customer>();
     public ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();
+    public ICollection<SlaPolicy> SlaPolicies { get; set; } = new List<SlaPolicy>();
 }

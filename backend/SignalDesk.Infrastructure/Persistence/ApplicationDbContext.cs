@@ -31,6 +31,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AiRun> AiRuns => Set<AiRun>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<KnowledgeArticleChunk> KnowledgeArticleChunks => Set<KnowledgeArticleChunk>();
+    public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
+    public DbSet<UserNotification> Notifications => Set<UserNotification>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
@@ -134,8 +136,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
         if (changes.Any(entry => entry.State != EntityState.Added ||
-                                 entry.Entity is not TicketEvent and not OutboxMessage))
-            throw new InvalidOperationException("The SLA worker may only append ticket events and outbox messages.");
+                                 entry.Entity is not TicketEvent and not OutboxMessage and not UserNotification))
+            throw new InvalidOperationException("The SLA worker may only append ticket events, notifications, and outbox messages.");
         if (changes.Any(entry => entry.Entity is ITenantScoped scoped && scoped.OrganizationId == Guid.Empty))
             throw new InvalidOperationException("SLA worker records must include an organization ID.");
 

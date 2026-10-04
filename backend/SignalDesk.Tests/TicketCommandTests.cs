@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using SignalDesk.Application.Common.Interfaces;
+using SignalDesk.Application.Common.Models;
 using SignalDesk.Application.Common.Exceptions;
 using SignalDesk.Application.Features.Tickets.Commands;
 using SignalDesk.Domain.Entities;
@@ -174,15 +176,21 @@ public class TicketCommandTests : IDisposable
         var orgId = Guid.NewGuid();
         var (db, ticket, _) = Seed(orgId, TicketStatus.Resolved);
         ticket.ResolvedAt = DateTimeOffset.UtcNow.AddHours(-24); // within 48h window
+        ticket.ResolutionDeadline = DateTimeOffset.UtcNow.AddDays(-1);
+        ticket.ResolutionSlaPausedAt = DateTimeOffset.UtcNow.AddMinutes(-10);
+        ticket.ResolutionSlaPausedSeconds = 600;
         db.SaveChanges();
 
-        var handler = new ReopenTicketCommandHandler(db);
+        var handler = new ReopenTicketCommandHandler(db, new TestSlaPolicyService());
         var result = await handler.Handle(
             new ReopenTicketCommand(ticket.Id, "Customer is not satisfied."),
             CancellationToken.None);
 
         Assert.Equal(TicketStatus.InProgress, result.Status);
         Assert.Null(result.ResolvedAt);
+        Assert.Null(db.Tickets.First(t => t.Id == ticket.Id).ResolutionSlaPausedAt);
+        Assert.Equal(0, db.Tickets.First(t => t.Id == ticket.Id).ResolutionSlaPausedSeconds);
+        Assert.True(result.ResolutionDeadline > DateTimeOffset.UtcNow);
     }
 
     [Fact]
@@ -193,7 +201,7 @@ public class TicketCommandTests : IDisposable
         ticket.ResolvedAt = DateTimeOffset.UtcNow.AddHours(-49); // outside 48h window
         db.SaveChanges();
 
-        var handler = new ReopenTicketCommandHandler(db);
+        var handler = new ReopenTicketCommandHandler(db, new TestSlaPolicyService());
 
         await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new ReopenTicketCommand(ticket.Id, "too late"), CancellationToken.None));
@@ -207,7 +215,7 @@ public class TicketCommandTests : IDisposable
     {
         var orgId = Guid.NewGuid();
         var (db, ticket, _) = Seed(orgId, invalid);
-        var handler = new ReopenTicketCommandHandler(db);
+        var handler = new ReopenTicketCommandHandler(db, new TestSlaPolicyService());
 
         await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new ReopenTicketCommand(ticket.Id, "reason"), CancellationToken.None));
@@ -267,6 +275,7 @@ public class TicketCommandTests : IDisposable
         var updated = db.Tickets.First(t => t.Id == ticket.Id);
         Assert.Equal(TicketStatus.WaitingForCustomer, updated.Status);
         Assert.NotNull(updated.FirstRespondedAt);
+        Assert.NotNull(updated.ResolutionSlaPausedAt);
     }
 
     [Fact]
@@ -274,6 +283,10 @@ public class TicketCommandTests : IDisposable
     {
         var orgId = Guid.NewGuid();
         var (db, ticket, _) = Seed(orgId, TicketStatus.WaitingForCustomer);
+        ticket.ResolutionSlaPausedAt = DateTimeOffset.UtcNow.AddMinutes(-2);
+        ticket.ResolutionDeadline = DateTimeOffset.UtcNow.AddHours(3);
+        var priorDeadline = ticket.ResolutionDeadline.Value;
+        db.SaveChanges();
         var handler = new AddTicketMessageCommandHandler(db);
 
         await handler.Handle(
@@ -288,6 +301,9 @@ public class TicketCommandTests : IDisposable
 
         var updated = db.Tickets.First(t => t.Id == ticket.Id);
         Assert.Equal(TicketStatus.InProgress, updated.Status);
+        Assert.Null(updated.ResolutionSlaPausedAt);
+        Assert.True(updated.ResolutionSlaPausedSeconds >= 119);
+        Assert.InRange((updated.ResolutionDeadline!.Value - priorDeadline).TotalSeconds, 119, 121);
     }
 
     [Fact]
@@ -343,5 +359,19 @@ public class TicketCommandTests : IDisposable
             handler.Handle(
                 new AssignTicketCommand(ticket.Id, Guid.NewGuid(), null),
                 CancellationToken.None));
+    }
+
+    private sealed class TestSlaPolicyService : ISlaPolicyService
+    {
+        public Task<(DateTimeOffset FirstResponseDeadline, DateTimeOffset ResolutionDeadline)> GetDeadlinesAsync(
+            Guid organizationId, TicketPriority priority, string customerTier, DateTimeOffset createdAt,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult((createdAt.AddMinutes(60), createdAt.AddHours(8)));
+
+        public Task<IReadOnlyList<SlaPolicyDto>> GetPoliciesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SlaPolicyDto>>([]);
+
+        public Task SavePolicyAsync(SlaPolicyDto policy, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 }

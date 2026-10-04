@@ -21,6 +21,9 @@ export function useTicketRealtime(ticketId?: string) {
 
     const refresh = (event?: TicketChangedEvent) => {
       void queryClient.invalidateQueries({ queryKey: ['tickets'] })
+      if (!event || event.changeType.startsWith('SLA')) {
+        void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      }
       if (!ticketId || !event || event.ticketId === ticketId) {
         if (ticketId) {
           void queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] })

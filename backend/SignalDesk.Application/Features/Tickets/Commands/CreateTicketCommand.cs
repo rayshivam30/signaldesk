@@ -58,7 +58,8 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
             throw new NotFoundException(nameof(Customer), request.CustomerId);
 
         var createdAt = DateTimeOffset.UtcNow;
-        var deadlines = _slaPolicy.GetDeadlines(request.Priority, customer.Tier, createdAt);
+        var deadlines = await _slaPolicy.GetDeadlinesAsync(customer.OrganizationId, request.Priority,
+            customer.Tier, createdAt, cancellationToken);
         var ticket = new Ticket
         {
             CustomerId = request.CustomerId,

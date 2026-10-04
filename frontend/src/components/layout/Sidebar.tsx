@@ -11,12 +11,14 @@ interface NavItem {
 const agentNav: NavItem[] = [
   { to: '/tickets', icon: '🎫', label: 'Tickets' },
   { to: '/knowledge', icon: '📚', label: 'Knowledge base' },
+  { to: '/notifications', icon: '🔔', label: 'Notifications' },
 ]
 
 const adminNav: NavItem[] = [
   { to: '/admin/users',     icon: '👥', label: 'Users' },
   { to: '/admin/customers', icon: '🏢', label: 'Customers' },
   { to: '/admin/teams',     icon: '🏷️',  label: 'Teams' },
+  { to: '/admin/sla', icon: '⏱️', label: 'SLA policies' },
 ]
 
 export function Sidebar() {

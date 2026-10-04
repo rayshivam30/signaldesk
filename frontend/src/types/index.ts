@@ -153,6 +153,23 @@ export interface KnowledgeArticleDto {
   updatedAt: string
 }
 
+export interface SlaPolicyDto {
+  customerTier: 'Standard' | 'Premium' | 'Enterprise'
+  priority: TicketPriority
+  firstResponseMinutes: number
+  resolutionMinutes: number
+}
+
+export interface NotificationDto {
+  id: string
+  ticketId: string
+  eventType: string
+  title: string
+  message: string
+  createdAt: string
+  readAt: string | null
+}
+
 // ── Common API wrappers ───────────────────────────────────────────────────────
 
 export interface ApiResponse<T> {

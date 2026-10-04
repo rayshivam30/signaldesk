@@ -82,7 +82,7 @@ public static class DependencyInjection
         services.AddHostedService<OpenSearchTicketIndexWorker>();
 
         services.Configure<SlaPolicyOptions>(configuration.GetSection(SlaPolicyOptions.SectionName));
-        services.AddSingleton<ISlaPolicyService, ConfiguredSlaPolicyService>();
+        services.AddScoped<ISlaPolicyService, ConfiguredSlaPolicyService>();
         services.Configure<SlaMonitorOptions>(configuration.GetSection(SlaMonitorOptions.SectionName));
         services.AddScoped<INotificationDispatcher, OutboxNotificationDispatcher>();
         services.AddHostedService<SlaMonitorWorker>();

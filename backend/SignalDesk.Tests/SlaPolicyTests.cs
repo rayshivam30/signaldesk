@@ -2,32 +2,59 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SignalDesk.Domain.Enums;
 using SignalDesk.Application.Common.Interfaces;
+using SignalDesk.Application.Common.Models;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Sla;
+using SignalDesk.Domain.Entities;
 
 namespace SignalDesk.Tests;
 
 public sealed class SlaPolicyTests
 {
     [Fact]
-    public void ConfiguredPolicyUsesTierAndPriorityAndServerSuppliedCreationTime()
+    public async Task OrganizationPolicyOverridesTheConfiguredDefault()
     {
-        var service = new ConfiguredSlaPolicyService(Options.Create(new SlaPolicyOptions()));
+        var (db, tenant, organizationId) = CreateContext();
+        db.SlaPolicies.Add(new SlaPolicy
+        {
+            OrganizationId = organizationId,
+            CustomerTier = "Enterprise",
+            Priority = TicketPriority.Urgent,
+            FirstResponseMinutes = 2,
+            ResolutionMinutes = 20
+        });
+        await db.SaveChangesAsync();
+        var service = new ConfiguredSlaPolicyService(db, tenant, Options.Create(new SlaPolicyOptions()));
         var createdAt = new DateTimeOffset(2026, 10, 4, 12, 0, 0, TimeSpan.Zero);
 
-        var deadlines = service.GetDeadlines(TicketPriority.Urgent, "Enterprise", createdAt);
+        var deadlines = await service.GetDeadlinesAsync(organizationId, TicketPriority.Urgent, "Enterprise", createdAt);
 
-        Assert.Equal(createdAt.AddMinutes(5), deadlines.FirstResponseDeadline);
-        Assert.Equal(createdAt.AddMinutes(60), deadlines.ResolutionDeadline);
+        Assert.Equal(createdAt.AddMinutes(2), deadlines.FirstResponseDeadline);
+        Assert.Equal(createdAt.AddMinutes(20), deadlines.ResolutionDeadline);
     }
 
     [Fact]
-    public void PolicyFallsBackToStandardTierAndRejectsInvalidDurations()
+    public async Task SavingPolicyPersistsTenantOverrideForPolicyListing()
     {
-        var service = new ConfiguredSlaPolicyService(Options.Create(new SlaPolicyOptions()));
+        var (db, tenant, _) = CreateContext();
+        var service = new ConfiguredSlaPolicyService(db, tenant, Options.Create(new SlaPolicyOptions()));
+
+        await service.SavePolicyAsync(new SlaPolicyDto("Premium", TicketPriority.High, 12, 90));
+
+        var listed = await service.GetPoliciesAsync();
+        var policy = Assert.Single(listed, item => item.CustomerTier == "Premium" && item.Priority == TicketPriority.High);
+        Assert.Equal(12, policy.FirstResponseMinutes);
+        Assert.Equal(90, policy.ResolutionMinutes);
+    }
+
+    [Fact]
+    public async Task PolicyFallsBackToStandardTierAndRejectsInvalidDurations()
+    {
+        var (db, tenant, organizationId) = CreateContext();
+        var service = new ConfiguredSlaPolicyService(db, tenant, Options.Create(new SlaPolicyOptions()));
         var createdAt = DateTimeOffset.UtcNow;
 
-        var deadlines = service.GetDeadlines(TicketPriority.High, "Unknown", createdAt);
+        var deadlines = await service.GetDeadlinesAsync(organizationId, TicketPriority.High, "Unknown", createdAt);
 
         Assert.Equal(createdAt.AddMinutes(60), deadlines.FirstResponseDeadline);
         Assert.Equal(createdAt.AddMinutes(480), deadlines.ResolutionDeadline);
@@ -39,9 +66,9 @@ public sealed class SlaPolicyTests
                 ["Standard:High"] = new(0, 30)
             }
         };
-        Assert.Throws<InvalidOperationException>(() =>
-            new ConfiguredSlaPolicyService(Options.Create(invalidOptions))
-                .GetDeadlines(TicketPriority.High, "Standard", createdAt));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ConfiguredSlaPolicyService(db, tenant, Options.Create(invalidOptions))
+                .GetDeadlinesAsync(organizationId, TicketPriority.High, "Standard", createdAt));
     }
 
     [Fact]
@@ -70,10 +97,39 @@ public sealed class SlaPolicyTests
         Assert.Equal(2, dispatcher.Count);
     }
 
+    [Fact]
+    public void NotificationDispatcherWritesPersistentInboxAndOutboxRequest()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        using var db = new ApplicationDbContext(options, new TenantContext());
+        var dispatcher = new OutboxNotificationDispatcher(db);
+        var organizationId = Guid.NewGuid();
+        var ticketId = Guid.NewGuid();
+
+        dispatcher.QueueSlaNotification(organizationId, ticketId, "SLABreached", "Resolution",
+            DateTimeOffset.UtcNow, "SLABreached:Resolution:123");
+
+        var notification = Assert.Single(db.Notifications.Local);
+        Assert.Equal(ticketId, notification.TicketId);
+        Assert.Equal("SLABreached", notification.EventType);
+        Assert.Single(db.OutboxMessages.Local);
+    }
+
     private sealed class RecordingNotificationDispatcher : INotificationDispatcher
     {
         public int Count { get; private set; }
         public void QueueSlaNotification(Guid organizationId, Guid ticketId, string eventType, string metric,
             DateTimeOffset deadline, string idempotencyKey) => Count++;
+    }
+
+    private static (ApplicationDbContext Db, TenantContext Tenant, Guid OrganizationId) CreateContext()
+    {
+        var organizationId = Guid.NewGuid();
+        var tenant = new TenantContext();
+        tenant.SetTenant(organizationId);
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        return (new ApplicationDbContext(options, tenant), tenant, organizationId);
     }
 }

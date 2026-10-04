@@ -8,6 +8,8 @@ import { UsersPage } from '@/features/admin/UsersPage'
 import { CustomersPage } from '@/features/admin/CustomersPage'
 import { TeamsPage } from '@/features/admin/TeamsPage'
 import { KnowledgePage } from '@/features/knowledge/KnowledgePage'
+import { SlaPoliciesPage } from '@/features/admin/SlaPoliciesPage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ProtectedRoute, PublicRoute, AdminRoute } from '@/router/guards'
 
 const queryClient = new QueryClient({
@@ -36,6 +38,7 @@ function App() {
             <Route path="/tickets/:id" element={<TicketDetailPage />} />
             <Route path="/knowledge" element={<KnowledgePage />} />
             <Route path="/knowledge/:articleId" element={<KnowledgePage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
           </Route>
 
           {/* Admin / Manager only */}
@@ -43,6 +46,7 @@ function App() {
             <Route path="/admin/users"     element={<UsersPage />} />
             <Route path="/admin/customers" element={<CustomersPage />} />
             <Route path="/admin/teams"     element={<TeamsPage />} />
+            <Route path="/admin/sla" element={<SlaPoliciesPage />} />
           </Route>
 
           {/* Fallback */}

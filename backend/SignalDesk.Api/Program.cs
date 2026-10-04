@@ -116,6 +116,7 @@ try
     app.MapTicketEndpoints();
     app.MapCustomerEndpoints();
     app.MapTeamEndpoints();
+    app.MapKnowledgeEndpoints();
 
     // Health Check endpoint
     app.MapHealthChecks("/health", new HealthCheckOptions

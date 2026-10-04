@@ -179,6 +179,98 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.ToTable("customers", (string)null);
                 });
 
+            modelBuilder.Entity("SignalDesk.Domain.Entities.KnowledgeArticle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<float[]>("EmbeddingVector")
+                        .HasColumnType("real[]");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Category");
+
+                    b.HasIndex("OrganizationId", "Status");
+
+                    b.HasIndex("OrganizationId", "UpdatedAt");
+
+                    b.ToTable("knowledge_articles", (string)null);
+                });
+
+            modelBuilder.Entity("SignalDesk.Domain.Entities.KnowledgeArticleChunk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ArticleVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ChunkIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<float[]>("EmbeddingVector")
+                        .HasColumnType("real[]");
+
+                    b.Property<Guid>("KnowledgeArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KnowledgeArticleId");
+
+                    b.HasIndex("OrganizationId", "KnowledgeArticleId", "ArticleVersion", "ChunkIndex")
+                        .IsUnique();
+
+                    b.ToTable("knowledge_article_chunks", (string)null);
+                });
+
             modelBuilder.Entity("SignalDesk.Domain.Entities.Organization", b =>
                 {
                     b.Property<Guid>("Id")
@@ -552,6 +644,28 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("SignalDesk.Domain.Entities.KnowledgeArticle", b =>
+                {
+                    b.HasOne("SignalDesk.Domain.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("SignalDesk.Domain.Entities.KnowledgeArticleChunk", b =>
+                {
+                    b.HasOne("SignalDesk.Domain.Entities.KnowledgeArticle", "Article")
+                        .WithMany("Chunks")
+                        .HasForeignKey("KnowledgeArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Article");
+                });
+
             modelBuilder.Entity("SignalDesk.Domain.Entities.Team", b =>
                 {
                     b.HasOne("SignalDesk.Domain.Entities.Organization", "Organization")
@@ -662,6 +776,11 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SignalDesk.Domain.Entities.Customer", b =>
                 {
                     b.Navigation("Tickets");
+                });
+
+            modelBuilder.Entity("SignalDesk.Domain.Entities.KnowledgeArticle", b =>
+                {
+                    b.Navigation("Chunks");
                 });
 
             modelBuilder.Entity("SignalDesk.Domain.Entities.Organization", b =>

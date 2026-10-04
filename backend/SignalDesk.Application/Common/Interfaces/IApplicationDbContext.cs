@@ -13,6 +13,8 @@ public interface IApplicationDbContext
     DbSet<TicketMessage> TicketMessages { get; }
     DbSet<TicketEvent> TicketEvents { get; }
     DbSet<AiRun> AiRuns { get; }
+    DbSet<KnowledgeArticle> KnowledgeArticles { get; }
+    DbSet<KnowledgeArticleChunk> KnowledgeArticleChunks { get; }
     DbSet<OutboxMessage> OutboxMessages { get; }
     DbSet<AuditLog> AuditLogs { get; }
 

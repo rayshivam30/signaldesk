@@ -58,6 +58,14 @@ public static class DependencyInjection
 
         // AI Triage Worker (subscribes to TicketCreated from RabbitMQ)
         services.AddHostedService<AiTriageWorker>();
+        services.AddHostedService<KnowledgeIndexingWorker>();
+
+        // Embedding Service (OpenAI text-embedding-3-small)
+        services.AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(client =>
+        {
+            var timeout = configuration.GetValue<int?>($"{AiOptions.SectionName}:TimeoutSeconds") ?? 30;
+            client.Timeout = TimeSpan.FromSeconds(timeout);
+        });
 
         // Health Checks & Infrastructure Clients
         services.AddHttpClient(

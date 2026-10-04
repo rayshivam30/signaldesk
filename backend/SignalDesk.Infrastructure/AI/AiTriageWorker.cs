@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using SignalDesk.Application.Common.Interfaces;
+using SignalDesk.Application.Features.Knowledge.Queries;
 using SignalDesk.Domain.Entities;
 using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
@@ -181,12 +183,28 @@ public sealed class AiTriageWorker : BackgroundService
         var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
         tenantContext.SetTenant(ticket.OrganizationId);
 
+        // Retrieve relevant KB articles for RAG grounding
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var searchQuery = $"{ticket.Subject} {ticket.Description}";
+        IReadOnlyList<Application.Features.Knowledge.DTOs.KnowledgeArticleDto> relevantArticles;
+        try
+        {
+            relevantArticles = await mediator.Send(
+                new SearchArticlesQuery(searchQuery, TopK: 3), cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            relevantArticles = Array.Empty<Application.Features.Knowledge.DTOs.KnowledgeArticleDto>();
+        }
+
         var request = new AiTriageRequest(
             TicketId: ticket.Id,
             Subject: ticket.Subject,
             Description: ticket.Description,
             CustomerTier: ticket.Customer?.Tier ?? "Standard",
-            Priority: ticket.Priority.ToString());
+            Priority: ticket.Priority.ToString(),
+            KnowledgeSources: relevantArticles.Select(a => new KnowledgeSourceContext(
+                a.Id, a.Version, a.Title, a.Content[..Math.Min(a.Content.Length, 2400)])).ToArray());
 
         AiTriageResult? result = null;
         string status = "Completed";
@@ -224,7 +242,8 @@ public sealed class AiTriageWorker : BackgroundService
                 detectedSentiment = result.DetectedSentiment,
                 urgencyScore = result.UrgencyScore,
                 keySummaryPoints = result.KeySummaryPoints,
-                suggestedResponseDraft = result.SuggestedResponseDraft
+                suggestedResponseDraft = result.SuggestedResponseDraft,
+                knowledgeSources = relevantArticles.Select(a => new { a.Id, a.Version, a.Title }).ToArray()
             })
             : "{}";
 
@@ -233,7 +252,8 @@ public sealed class AiTriageWorker : BackgroundService
             subject = request.Subject,
             descriptionLength = request.Description.Length,
             customerTier = request.CustomerTier,
-            priority = request.Priority
+            priority = request.Priority,
+            knowledgeSources = request.KnowledgeSources
         });
 
         var aiRun = new AiRun
@@ -271,6 +291,7 @@ public sealed class AiTriageWorker : BackgroundService
                     urgencyScore = result.UrgencyScore,
                     keySummaryPoints = result.KeySummaryPoints,
                     suggestedResponseDraft = result.SuggestedResponseDraft,
+                    relevantArticleIds = relevantArticles.Select(a => a.Id).ToArray(),
                     latencyMs = result.LatencyMs
                 });
         }

@@ -22,7 +22,10 @@ public sealed record AiTriageRequest(
     string Subject,
     string Description,
     string CustomerTier,
-    string Priority);
+    string Priority,
+    IReadOnlyList<KnowledgeSourceContext>? KnowledgeSources = null);
+
+public sealed record KnowledgeSourceContext(Guid ArticleId, int Version, string Title, string Content);
 
 /// <summary>
 /// Structured output extracted from the AI provider response.

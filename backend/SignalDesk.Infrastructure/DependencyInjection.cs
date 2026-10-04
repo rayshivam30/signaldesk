@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalDesk.Application.Common.Interfaces;
+using SignalDesk.Infrastructure.AI;
 using SignalDesk.Infrastructure.Health;
 using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
@@ -46,6 +47,17 @@ public static class DependencyInjection
         services.Configure<OutboxPublisherOptions>(
             configuration.GetSection(OutboxPublisherOptions.SectionName));
         services.AddHostedService<OutboxPublisherService>();
+
+        // AI Analysis Service (OpenAI-compatible provider)
+        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.AddHttpClient<IAiAnalysisService, OpenAiAnalysisService>(client =>
+        {
+            var timeout = configuration.GetValue<int?>($"{AiOptions.SectionName}:TimeoutSeconds") ?? 30;
+            client.Timeout = TimeSpan.FromSeconds(timeout);
+        });
+
+        // AI Triage Worker (subscribes to TicketCreated from RabbitMQ)
+        services.AddHostedService<AiTriageWorker>();
 
         // Health Checks & Infrastructure Clients
         services.AddHttpClient(

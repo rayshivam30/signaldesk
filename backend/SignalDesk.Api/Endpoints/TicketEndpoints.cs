@@ -63,6 +63,17 @@ public static class TicketEndpoints
         .Produces<ApiResponse<IReadOnlyList<TicketMessageDto>>>()
         .Produces(StatusCodes.Status404NotFound);
 
+        // GET /api/v1/tickets/{id}/ai-runs
+        group.MapGet("/{id:guid}/ai-runs", async (Guid id, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetTicketAiRunsQuery(id), ct);
+            return Results.Ok(new ApiResponse<IReadOnlyList<AiRunDto>> { Data = result });
+        })
+        .WithName("GetTicketAiRuns")
+        .WithSummary("Get AI analysis runs for a ticket")
+        .Produces<ApiResponse<IReadOnlyList<AiRunDto>>>()
+        .Produces(StatusCodes.Status404NotFound);
+
         // POST /api/v1/tickets
         group.MapPost("/", async ([FromBody] CreateTicketCommand command, IMediator mediator, CancellationToken ct) =>
         {

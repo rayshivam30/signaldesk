@@ -33,4 +33,5 @@ public class Ticket : AuditableEntity, ITenantScoped
 
     public ICollection<TicketMessage> Messages { get; set; } = new List<TicketMessage>();
     public ICollection<TicketEvent> Events { get; set; } = new List<TicketEvent>();
+    public ICollection<AiRun> AiRuns { get; set; } = new List<AiRun>();
 }

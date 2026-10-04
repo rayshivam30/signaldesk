@@ -1,0 +1,168 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SignalDesk.Application.Common.Interfaces;
+
+namespace SignalDesk.Infrastructure.AI;
+
+/// <summary>
+/// Calls the OpenAI Chat Completions API to perform ticket triage.
+/// The prompt asks the model to return a JSON object with structured
+/// classification fields. Graceful degradation: if the JSON cannot be
+/// parsed the raw response is still stored in <see cref="AiTriageResult.RawResponseJson"/>.
+/// </summary>
+public sealed class OpenAiAnalysisService : IAiAnalysisService
+{
+    private static readonly JsonSerializerOptions JsonOpts =
+        new() { PropertyNameCaseInsensitive = true };
+
+    private readonly HttpClient _httpClient;
+    private readonly AiOptions _options;
+    private readonly ILogger<OpenAiAnalysisService> _logger;
+
+    public OpenAiAnalysisService(
+        HttpClient httpClient,
+        IOptions<AiOptions> options,
+        ILogger<OpenAiAnalysisService> logger)
+    {
+        _httpClient = httpClient;
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    public async Task<AiTriageResult> AnalyzeTicketAsync(
+        AiTriageRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var sw = Stopwatch.StartNew();
+
+        var systemPrompt =
+            """
+            You are a customer support triage assistant. Analyze the ticket and respond with valid JSON only.
+            Required fields:
+            {
+              "detectedCategory": "<category string>",
+              "detectedSentiment": "Positive|Neutral|Frustrated|Angry|Distressed",
+              "urgencyScore": <float 0.0–1.0>,
+              "keySummaryPoints": ["<point>", ...],
+              "suggestedResponseDraft": "<draft reply to customer>"
+            }
+            Do not include any text outside the JSON object.
+            """;
+
+        var userPrompt =
+            $"""
+            Ticket subject: {request.Subject}
+            Ticket description: {request.Description}
+            Customer tier: {request.CustomerTier}
+            Priority: {request.Priority}
+            """;
+
+        var requestBody = new
+        {
+            model = _options.Model,
+            max_tokens = _options.MaxTokens,
+            temperature = 0.2,
+            messages = new[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user",   content = userPrompt }
+            }
+        };
+
+        _httpClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+
+        HttpResponseMessage httpResponse;
+        try
+        {
+            httpResponse = await _httpClient.PostAsJsonAsync(
+                $"{_options.BaseUrl}/chat/completions",
+                requestBody,
+                cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            sw.Stop();
+            _logger.LogError(ex, "AI provider HTTP request failed for ticket {TicketId}", request.TicketId);
+            throw;
+        }
+
+        sw.Stop();
+
+        var rawJson = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!httpResponse.IsSuccessStatusCode)
+        {
+            _logger.LogError(
+                "AI provider returned {StatusCode} for ticket {TicketId}: {Body}",
+                httpResponse.StatusCode, request.TicketId, rawJson);
+            throw new HttpRequestException(
+                $"AI provider returned {(int)httpResponse.StatusCode}: {rawJson}");
+        }
+
+        // Extract model metadata from the response envelope
+        var envelope = JsonNode.Parse(rawJson);
+        var modelName = envelope?["model"]?.GetValue<string>() ?? _options.Model;
+        var usage = envelope?["usage"];
+        var totalTokens = usage?["total_tokens"]?.GetValue<int>() ?? 0;
+        var content = envelope?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "{}";
+
+        // Parse the structured JSON the model returned inside the content
+        AiTriageResult result;
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<TriageOutput>(content, JsonOpts);
+            var summaryPoints = parsed?.KeySummaryPoints?.ToList()
+                ?? new List<string>();
+
+            result = new AiTriageResult(
+                DetectedCategory: parsed?.DetectedCategory,
+                DetectedSentiment: parsed?.DetectedSentiment,
+                UrgencyScore: parsed?.UrgencyScore,
+                KeySummaryPoints: summaryPoints,
+                SuggestedResponseDraft: parsed?.SuggestedResponseDraft,
+                ModelName: modelName,
+                ModelVersion: modelName,   // OpenAI returns model name as version
+                TokenUsageTotal: totalTokens,
+                LatencyMs: (int)sw.ElapsedMilliseconds,
+                RawResponseJson: rawJson);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not parse structured AI output for ticket {TicketId}; storing raw response",
+                request.TicketId);
+
+            result = new AiTriageResult(
+                DetectedCategory: null,
+                DetectedSentiment: null,
+                UrgencyScore: null,
+                KeySummaryPoints: Array.Empty<string>(),
+                SuggestedResponseDraft: null,
+                ModelName: modelName,
+                ModelVersion: modelName,
+                TokenUsageTotal: totalTokens,
+                LatencyMs: (int)sw.ElapsedMilliseconds,
+                RawResponseJson: rawJson);
+        }
+
+        return result;
+    }
+
+    // ---- Deserialization target ----
+
+    private sealed class TriageOutput
+    {
+        public string? DetectedCategory { get; set; }
+        public string? DetectedSentiment { get; set; }
+        public double? UrgencyScore { get; set; }
+        public List<string>? KeySummaryPoints { get; set; }
+        public string? SuggestedResponseDraft { get; set; }
+    }
+}

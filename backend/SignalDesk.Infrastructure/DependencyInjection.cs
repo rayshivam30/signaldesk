@@ -8,6 +8,7 @@ using SignalDesk.Infrastructure.Messaging;
 using SignalDesk.Infrastructure.Persistence;
 using SignalDesk.Infrastructure.Search;
 using SignalDesk.Infrastructure.Sla;
+using SignalDesk.Infrastructure.Email;
 
 namespace SignalDesk.Infrastructure;
 
@@ -37,6 +38,9 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(sp =>
             sp.GetRequiredService<ApplicationDbContext>());
+
+        services.Configure<SmtpEmailOptions>(configuration.GetSection(SmtpEmailOptions.SectionName));
+        services.AddTransient<IEmailSender, SmtpEmailSender>();
 
         // Outbox service (used by command handlers to enqueue domain events)
         services.AddScoped<IOutboxService, OutboxService>();
@@ -84,6 +88,8 @@ public static class DependencyInjection
         services.Configure<SlaPolicyOptions>(configuration.GetSection(SlaPolicyOptions.SectionName));
         services.AddScoped<ISlaPolicyService, ConfiguredSlaPolicyService>();
         services.Configure<SlaMonitorOptions>(configuration.GetSection(SlaMonitorOptions.SectionName));
+        services.Configure<AutoCloseOptions>(configuration.GetSection(AutoCloseOptions.SectionName));
+        services.AddHostedService<AutoCloseWorker>();
         services.AddScoped<INotificationDispatcher, OutboxNotificationDispatcher>();
         services.AddHostedService<SlaMonitorWorker>();
 

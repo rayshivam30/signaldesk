@@ -59,8 +59,8 @@ export const ticketsApi = {
   getAiRuns: (id: string) =>
     apiClient.get<ApiResponse<AiRunDto[]>>(`/tickets/${id}/ai-runs`),
 
-  create: (data: CreateTicketPayload) =>
-    apiClient.post<ApiResponse<TicketDto>>('/tickets', data),
+  create: (data: CreateTicketPayload, idempotencyKey = crypto.randomUUID()) =>
+    apiClient.post<ApiResponse<TicketDto>>('/tickets', data, { headers: { 'Idempotency-Key': idempotencyKey } }),
 
   assign: (id: string, data: AssignTicketPayload) =>
     apiClient.put<ApiResponse<TicketDto>>(`/tickets/${id}/assignment`, data),

@@ -2,43 +2,48 @@ import { create } from 'zustand'
 import type { UserSummary } from '@/types'
 
 interface AuthState {
-  token: string | null
   user: UserSummary | null
+  expiresAt: string | null    // ISO string, stored so expiry banner can show
   isAuthenticated: boolean
-  setAuth: (token: string, user: UserSummary) => void
+  setAuth: (user: UserSummary, expiresAt?: string) => void
   clearAuth: () => void
 }
 
-const TOKEN_KEY = 'sd_token'
-const USER_KEY = 'sd_user'
+const USER_KEY     = 'sd_user'
+const EXPIRES_KEY  = 'sd_expires'
 
-const loadFromStorage = (): { token: string | null; user: UserSummary | null } => {
+const loadFromStorage = (): { user: UserSummary | null; expiresAt: string | null } => {
   try {
-    const token = localStorage.getItem(TOKEN_KEY)
-    const raw = localStorage.getItem(USER_KEY)
-    const user = raw ? (JSON.parse(raw) as UserSummary) : null
-    return { token, user }
+    const raw       = localStorage.getItem(USER_KEY)
+    const expiresAt = localStorage.getItem(EXPIRES_KEY)
+    const user      = raw ? (JSON.parse(raw) as UserSummary) : null
+
+    // Remove tokens written by earlier versions; authentication now uses httpOnly cookies.
+    localStorage.removeItem('sd_token')
+    return { user, expiresAt }
   } catch {
-    return { token: null, user: null }
+    return { user: null, expiresAt: null }
   }
 }
 
-const { token: storedToken, user: storedUser } = loadFromStorage()
+const { user: storedUser, expiresAt: storedExpiry } = loadFromStorage()
 
 export const useAuthStore = create<AuthState>((set) => ({
-  token: storedToken,
-  user: storedUser,
-  isAuthenticated: !!storedToken,
+  user:            storedUser,
+  expiresAt:       storedExpiry,
+  isAuthenticated: !!storedUser,
 
-  setAuth: (token, user) => {
-    localStorage.setItem(TOKEN_KEY, token)
+  setAuth: (user, expiresAt) => {
     localStorage.setItem(USER_KEY, JSON.stringify(user))
-    set({ token, user, isAuthenticated: true })
+    if (expiresAt) localStorage.setItem(EXPIRES_KEY, expiresAt)
+    else           localStorage.removeItem(EXPIRES_KEY)
+    set({ user, expiresAt: expiresAt ?? null, isAuthenticated: true })
   },
 
   clearAuth: () => {
-    localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
-    set({ token: null, user: null, isAuthenticated: false })
+    localStorage.removeItem(EXPIRES_KEY)
+    localStorage.removeItem('sd_token')
+    set({ user: null, expiresAt: null, isAuthenticated: false })
   },
 }))

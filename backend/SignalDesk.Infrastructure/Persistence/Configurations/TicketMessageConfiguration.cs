@@ -14,8 +14,13 @@ public class TicketMessageConfiguration : IEntityTypeConfiguration<TicketMessage
         builder.Property(m => m.SenderType).IsRequired().HasMaxLength(50);
         builder.Property(m => m.MessageType).HasConversion<string>().HasMaxLength(50);
         builder.Property(m => m.Body).IsRequired();
+        builder.Property(m => m.IdempotencyKey).HasMaxLength(200);
+        builder.Property(m => m.IdempotencyRequestHash).HasMaxLength(64);
 
         builder.HasIndex(m => new { m.TicketId, m.CreatedAt });
+        builder.HasIndex(m => new { m.OrganizationId, m.TicketId, m.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
         builder.HasOne(m => m.Ticket)
             .WithMany(t => t.Messages)

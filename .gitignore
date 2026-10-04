@@ -26,7 +26,11 @@ coverage/
 TestResults/
 frontend/test-results/
 frontend/playwright-report/
+frontend/.style-extraction-backup/
 
 # roadmap
 SignalDesk_Production_Roadmap.pdf
-.vscode
+.vscode/*
+!.vscode/tasks.json
+backend/SignalDesk.Api/data/attachments/
+IMPROVEMENTS.md

@@ -132,6 +132,9 @@ jobs:
       - name: Run Linter
         run: npm run lint
 
+      - name: Run Frontend Unit Tests
+        run: npm run test:unit
+
       - name: Build Frontend
         run: npm run build
 
@@ -150,6 +153,104 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           if-no-files-found: ignore
+
+  live-e2e:
+    name: Live API Lifecycle (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Create isolated Compose environment
+        run: |
+          cat > .env <<'EOF'
+          POSTGRES_PASSWORD=signaldesk_ci_postgres
+          RABBITMQ_USER=signaldesk
+          RABBITMQ_PASSWORD=signaldesk_ci_rabbit
+          GRAFANA_ADMIN_PASSWORD=signaldesk_ci_grafana
+          JWT_SIGNING_KEY=signaldesk-ci-key-please-replace-before-production-2026
+          CORS_ALLOWED_ORIGIN=http://localhost:5173
+          SIGNALDESK_SEED_DEMO=false
+          ASPNETCORE_ENVIRONMENT=Development
+          EOF
+
+      - name: Start isolated Compose dependencies
+        run: docker compose up -d postgres redis rabbitmq opensearch
+
+      - name: Wait for dependencies
+        run: |
+          for attempt in {1..60}; do
+            if docker compose ps --status running | grep -q opensearch && \
+               docker compose exec -T postgres pg_isready -U signaldesk -d signaldesk && \
+               docker compose exec -T rabbitmq rabbitmq-diagnostics -q ping; then exit 0; fi
+            sleep 5
+          done
+          docker compose logs
+          exit 1
+
+      - name: Apply database migrations
+        env:
+          Authentication__Jwt__SigningKey: signaldesk-ci-key-please-replace-before-production-2026
+          ConnectionStrings__Postgres: Host=localhost;Port=5433;Database=signaldesk;Username=signaldesk;Password=signaldesk_ci_postgres
+          ConnectionStrings__Redis: localhost:6379
+          RabbitMQ__Host: localhost
+          RabbitMQ__Port: 5672
+          RabbitMQ__Username: signaldesk
+          RabbitMQ__Password: signaldesk_ci_rabbit
+        run: |
+          dotnet tool restore
+          dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
+
+      - name: Start API container
+        run: docker compose --profile application up -d --build api
+
+      - name: Wait for API
+        run: |
+          for attempt in {1..60}; do
+            if curl --fail http://localhost:5141/health; then exit 0; fi
+            sleep 5
+          done
+          docker compose logs api
+          exit 1
+
+      - name: Install frontend dependencies and browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run live ticket lifecycle
+        working-directory: frontend
+        env:
+          CI: true
+          SIGNALDESK_API_URL: http://localhost:5141
+        run: npm run test:e2e:live
+
+      - name: Publish live Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-e2e-results
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: ignore
+
+      - name: Stop Compose stack
+        if: always()
+        run: docker compose down -v
 
   container:
     name: Build, Scan & Package API Image

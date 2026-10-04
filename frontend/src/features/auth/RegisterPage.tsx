@@ -42,8 +42,8 @@ export function RegisterPage() {
     setLoading(true)
     try {
       const res = await authApi.registerOrganization(form)
-      const { accessToken, user } = res.data
-      setAuth(accessToken, user)
+      const { expiresAt, user } = res.data
+      setAuth(user, expiresAt)
       navigate('/tickets')
     } catch (err) {
       setError(getApiError(err))
@@ -54,26 +54,17 @@ export function RegisterPage() {
 
   return (
     <AuthShell>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div style={{ textAlign: 'center', marginBottom: '0.25rem' }}>
-          <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📡</div>
-          <h1 style={{
-            fontSize: '1.5rem', fontWeight: 800,
-            background: 'linear-gradient(135deg, #a78bfa 0%, #22d3ee 100%)',
-            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}>Create your organization</h1>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+      <form onSubmit={handleSubmit} className="sd-style-2c54f9d8">
+        <div className="sd-style-503830bf">
+          <div className="sd-style-c8b18d79">📡</div>
+          <h1 className="sd-style-229f723c">Create your organization</h1>
+          <p className="sd-style-8f916b9d">
             Set up SignalDesk for your team
           </p>
         </div>
 
         {error && (
-          <div style={{
-            padding: '10px 14px', borderRadius: 'var(--radius-sm)',
-            background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.25)',
-            color: '#f87171', fontSize: '0.84rem',
-          }}>{error}</div>
+          <div className="sd-style-2b86b4e2">{error}</div>
         )}
 
         <Input id="reg-org-name" label="Organization Name" value={form.organizationName}
@@ -87,7 +78,7 @@ export function RegisterPage() {
           hint="Used to identify your workspace (lowercase, hyphens only)"
           required />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+        <div className="sd-style-82da4bbe">
           <Input id="reg-full-name" label="Your Name" value={form.fullName}
             onChange={(e) => handleChange('fullName', e.target.value)}
             placeholder="Jane Smith" required />
@@ -102,13 +93,13 @@ export function RegisterPage() {
           hint="Between 12 and 128 characters"
           required />
 
-        <Button id="reg-submit" type="submit" loading={loading} size="lg" style={{ width: '100%', marginTop: '0.25rem' }}>
+        <Button id="reg-submit" type="submit" loading={loading} size="lg" className="sd-style-8b804706">
           Create Organization
         </Button>
 
-        <p style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+        <p className="sd-style-996aad97">
           Already have an account?{' '}
-          <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</Link>
+          <Link to="/login" className="sd-style-64ac89c9">Sign in</Link>
         </p>
       </form>
     </AuthShell>

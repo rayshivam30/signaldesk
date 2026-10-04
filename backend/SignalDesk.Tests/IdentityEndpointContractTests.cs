@@ -33,6 +33,9 @@ public sealed class IdentityEndpointContractTests
 
         AssertRoute(routes, "/api/v1/auth/register-organization", "POST", allowAnonymous: true, rateLimitPolicy: "registration");
         AssertRoute(routes, "/api/v1/auth/login", "POST", allowAnonymous: true, rateLimitPolicy: "login");
+        AssertRoute(routes, "/api/v1/auth/refresh", "POST", allowAnonymous: true, rateLimitPolicy: "login");
+        AssertRoute(routes, "/api/v1/auth/logout", "POST", allowAnonymous: true);
+        AssertRoute(routes, "/api/v1/auth/logout-all", "POST", allowAnonymous: false);
         AssertRoute(routes, "/api/v1/auth/me", "GET", allowAnonymous: false);
         AssertRoute(routes, "/api/v1/organization/users/", "GET", policy: "TicketAssignment");
         AssertRoute(routes, "/api/v1/organization/users/", "POST", policy: "OrganizationAdmin");

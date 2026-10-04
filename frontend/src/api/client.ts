@@ -5,28 +5,36 @@ const API_BASE = '/api/v1'
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 })
 
-// Attach JWT from localStorage on every request
-apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('sd_token')
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
-})
+let refreshPromise: Promise<string | undefined> | null = null
 
-// On 401, clear auth and redirect to login
 apiClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      useAuthStore.getState().clearAuth()
-      if (window.location.pathname !== '/login') {
-        window.location.assign('/login')
-      }
+  response => response,
+  async error => {
+    const config = error.config as (typeof error.config & { _didRefresh?: boolean }) | undefined
+    const url = config?.url ?? ''
+    const isSessionEndpoint = ['/auth/login', '/auth/register-organization', '/auth/refresh', '/auth/logout']
+      .some(path => url.includes(path))
+    if (error.response?.status !== 401 || !config || isSessionEndpoint || config._didRefresh) {
+      return Promise.reject(error)
     }
-    return Promise.reject(error)
-  }
+
+    config._didRefresh = true
+    try {
+      refreshPromise ??= apiClient.post<{ expiresAt: string }>('/auth/refresh')
+        .then(response => response.data.expiresAt)
+        .finally(() => { refreshPromise = null })
+      const expiresAt = await refreshPromise
+      const user = useAuthStore.getState().user
+      if (user && expiresAt) useAuthStore.getState().setAuth(user, expiresAt)
+      return await apiClient.request(config)
+    } catch {
+      useAuthStore.getState().clearAuth()
+      if (window.location.pathname !== '/login') window.location.assign('/login')
+      return Promise.reject(error)
+    }
+  },
 )

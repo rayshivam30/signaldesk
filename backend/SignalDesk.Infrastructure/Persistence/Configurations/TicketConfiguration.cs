@@ -19,12 +19,17 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.Property(t => t.Description).IsRequired();
         builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(50);
         builder.Property(t => t.Priority).HasConversion<string>().HasMaxLength(50);
+        builder.Property(t => t.IdempotencyKey).HasMaxLength(200);
+        builder.Property(t => t.IdempotencyRequestHash).HasMaxLength(64);
 
         builder.Property(t => t.Version).IsRowVersion();
 
         builder.HasIndex(t => new { t.OrganizationId, t.TicketNumber }).IsUnique();
         builder.HasIndex(t => new { t.OrganizationId, t.Status, t.Priority });
         builder.HasIndex(t => new { t.OrganizationId, t.AssignedAgentId });
+        builder.HasIndex(t => new { t.OrganizationId, t.ParentTicketId });
+        builder.HasIndex(t => new { t.OrganizationId, t.IdempotencyKey }).IsUnique()
+            .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
         builder.HasOne(t => t.Organization)
             .WithMany(o => o.Tickets)
@@ -45,5 +50,10 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
             .WithMany(team => team.AssignedTickets)
             .HasForeignKey(t => t.AssignedTeamId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(t => t.ParentTicket)
+            .WithMany(t => t.FollowUpTickets)
+            .HasForeignKey(t => t.ParentTicketId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

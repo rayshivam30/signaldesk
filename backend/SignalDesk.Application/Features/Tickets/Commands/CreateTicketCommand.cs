@@ -1,6 +1,8 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text;
 using SignalDesk.Application.Common.Exceptions;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Application.Features.Tickets.DTOs;
@@ -16,7 +18,8 @@ public record CreateTicketCommand(
     Guid CustomerId,
     string Subject,
     string Description,
-    TicketPriority Priority
+    TicketPriority Priority,
+    string? IdempotencyKey = null
 ) : IRequest<TicketDto>;
 
 // ---------------------
@@ -33,6 +36,7 @@ public class CreateTicketCommandValidator : AbstractValidator<CreateTicketComman
         RuleFor(x => x.Description).NotEmpty().MaximumLength(MaximumDescriptionLength)
             .WithMessage($"Description is required and must be no more than {MaximumDescriptionLength} characters.");
         RuleFor(x => x.Priority).IsInEnum().WithMessage("Invalid priority value.");
+        RuleFor(x => x.IdempotencyKey).MaximumLength(200).When(x => x.IdempotencyKey is not null);
     }
 }
 
@@ -54,6 +58,20 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
 
     public async Task<TicketDto> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
     {
+        var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{request.CustomerId:N}\n{request.Subject.Trim()}\n{request.Description.Trim()}\n{request.Priority}")));
+        if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
+        {
+            var existing = await _db.Tickets.Include(ticket => ticket.Customer)
+                .FirstOrDefaultAsync(ticket => ticket.IdempotencyKey == request.IdempotencyKey, cancellationToken);
+            if (existing is not null)
+            {
+                if (existing.IdempotencyRequestHash != requestHash)
+                    throw new ConflictException("This Idempotency-Key was already used with a different ticket request.");
+                return ToDto(existing, existing.Customer!);
+            }
+        }
+
         var customer = await _db.Customers
             .FirstOrDefaultAsync(c => c.Id == request.CustomerId, cancellationToken);
 
@@ -70,6 +88,8 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
             Description = request.Description,
             Priority = request.Priority,
             Status = TicketStatus.Open,
+            IdempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey,
+            IdempotencyRequestHash = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : requestHash,
             FirstResponseDeadline = deadlines.FirstResponseDeadline,
             ResolutionDeadline = deadlines.ResolutionDeadline,
         };
@@ -101,7 +121,10 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
 
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new TicketDto(
+        return ToDto(ticket, customer);
+    }
+
+    private static TicketDto ToDto(Ticket ticket, Customer customer) => new(
             ticket.Id,
             ticket.TicketNumber,
             ticket.OrganizationId,
@@ -120,5 +143,4 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
             ticket.CreatedAt,
             ticket.UpdatedAt
         );
-    }
 }

@@ -27,7 +27,7 @@ export function SlaPoliciesPage() {
 
   return (
     <AppLayout>
-      <div style={{ padding: '2rem', maxWidth: 1050, margin: '0 auto', width: '100%' }}>
+      <div className="sd-style-1db0eec3">
         <PageHeader title="SLA policies" subtitle="Response and resolution targets by customer tier and ticket priority." />
         {policiesQuery.isLoading && <PageSpinner />}
         {policiesQuery.isError && <ErrorState message="SLA policies could not be loaded." onRetry={() => { void policiesQuery.refetch() }} />}
@@ -35,17 +35,17 @@ export function SlaPoliciesPage() {
           <EmptyState icon="⏱️" title="No SLA targets configured" description="Default targets will be used until policies are available." />
         )}
         {!policiesQuery.isLoading && !policiesQuery.isError && policies.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '0.75rem' }}>
+          <div className="sd-style-ae65969a">
             {policies.map(policy => (
-              <article key={`${policy.customerTier}:${policy.priority}`} style={{ padding: '1rem', borderRadius: 'var(--radius-md)', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                  <strong>{policy.customerTier}</strong><span style={{ color: 'var(--accent)' }}>{policy.priority}</span>
+              <article key={`${policy.customerTier}:${policy.priority}`} className="sd-style-3ceb79e7">
+                <div className="sd-style-f7432a88">
+                  <strong>{policy.customerTier}</strong><span className="sd-style-a805525b">{policy.priority}</span>
                 </div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', lineHeight: 1.8 }}>
+                <div className="sd-style-aa195011">
                   <div>First response: {formatDuration(policy.firstResponseMinutes)}</div>
                   <div>Resolution: {formatDuration(policy.resolutionMinutes)}</div>
                 </div>
-                {canEdit && <Button size="sm" variant="secondary" style={{ marginTop: '0.75rem' }} onClick={() => { save.reset(); setEditing(policy) }}>Edit targets</Button>}
+                {canEdit && <Button size="sm" variant="secondary" onClick={() => { save.reset(); setEditing(policy) }} className="sd-style-43cfd349">Edit targets</Button>}
               </article>
             ))}
           </div>
@@ -73,11 +73,11 @@ function SlaPolicyForm({ policy, saving, error, onCancel, onSave }: {
     <form onSubmit={event => {
       event.preventDefault()
       onSave({ ...policy, firstResponseMinutes: Number(firstResponse), resolutionMinutes: Number(resolution) })
-    }} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-      {error && <p role="alert" style={{ color: '#f87171', fontSize: '0.82rem' }}>{error}</p>}
+    }} className="sd-style-9655bf5d">
+      {error && <p role="alert" className="sd-style-6f474370">{error}</p>}
       <Input label="First response (minutes)" type="number" min={1} max={43200} required value={firstResponse} onChange={event => setFirstResponse(event.target.value)} />
       <Input label="Resolution (minutes)" type="number" min={1} max={129600} required value={resolution} onChange={event => setResolution(event.target.value)} />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+      <div className="sd-style-71606367">
         <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button type="submit" loading={saving}>Save targets</Button>
       </div>

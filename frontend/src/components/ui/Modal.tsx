@@ -7,7 +7,7 @@ interface ModalProps {
   onClose: () => void
   title: string
   children: ReactNode
-  width?: number
+  width?: 420 | 520 | 720 | 760
   footer?: ReactNode
 }
 
@@ -27,74 +27,29 @@ export function Modal({ open, onClose, title, children, width = 520, footer }: M
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'rgba(0,0,0,0.65)',
-        backdropFilter: 'blur(4px)',
-        padding: '1rem',
-        animation: 'fadeIn 0.15s ease both',
-      }}
-    >
+     className="sd-style-9242e757">
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: width,
-          background: 'var(--bg-elevated)',
-          border: '1px solid var(--border-default)',
-          borderRadius: 'var(--radius-lg)',
-          boxShadow: 'var(--shadow-lg)',
-          display: 'flex',
-          flexDirection: 'column',
-          animation: 'fadeIn 0.18s ease both',
-          maxHeight: '90vh',
-          overflow: 'hidden',
-        }}
-      >
+       className={`sd-style-a977fc5d modal-panel modal-width-${width}`}>
         {/* Header */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '1.1rem 1.4rem',
-          borderBottom: '1px solid var(--border-subtle)',
-        }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>{title}</h3>
+        <div className="sd-style-af5180bf">
+          <h3 className="sd-style-ffcb31e7">{title}</h3>
           <button
             onClick={onClose}
             aria-label="Close"
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: 'var(--text-muted)', fontSize: '1.25rem', lineHeight: 1,
-              transition: 'color var(--t-fast)',
-              padding: '4px',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
-            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-          >
+           className="sd-style-8ace5c53 modal-close">
             ✕
           </button>
         </div>
 
         {/* Body */}
-        <div style={{ padding: '1.4rem', overflowY: 'auto', flex: 1 }}>
+        <div className="sd-style-f51291f5">
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div style={{
-            padding: '1rem 1.4rem',
-            borderTop: '1px solid var(--border-subtle)',
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: '0.75rem',
-          }}>
+          <div className="sd-style-019b1b0c">
             {footer}
           </div>
         )}
@@ -123,7 +78,7 @@ export function ConfirmModal({ open, onClose, onConfirm, title, message, confirm
         </>
       }
     >
-      <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{message}</p>
+      <p className="sd-style-9dd0685f">{message}</p>
     </Modal>
   )
 }

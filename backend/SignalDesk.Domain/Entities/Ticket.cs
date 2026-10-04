@@ -9,9 +9,15 @@ public class Ticket : AuditableEntity, ITenantScoped
     public Organization? Organization { get; set; }
 
     public long TicketNumber { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public string? IdempotencyRequestHash { get; set; }
 
     public Guid CustomerId { get; set; }
     public Customer? Customer { get; set; }
+
+    public Guid? ParentTicketId { get; set; }
+    public Ticket? ParentTicket { get; set; }
+    public ICollection<Ticket> FollowUpTickets { get; set; } = new List<Ticket>();
 
     public Guid? AssignedAgentId { get; set; }
     public User? AssignedAgent { get; set; }

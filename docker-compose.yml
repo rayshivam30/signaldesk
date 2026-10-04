@@ -78,7 +78,7 @@ services:
     profiles: [application]
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=signaldesk;Username=signaldesk;Password=${POSTGRES_PASSWORD}"
       ConnectionStrings__Redis: redis:6379
@@ -89,8 +89,22 @@ services:
       OpenSearch__Url: http://opensearch:9200
       Authentication__Jwt__SigningKey: ${JWT_SIGNING_KEY}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:5173}
+      SIGNALDESK_SEED_DEMO: ${SIGNALDESK_SEED_DEMO:-false}
+      Email__Smtp__Host: ${SMTP_HOST:-}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__UseSsl: ${SMTP_USE_SSL:-true}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Email__Smtp__FromAddress: ${SMTP_FROM_ADDRESS:-noreply@signaldesk.local}
+      Email__Smtp__FromName: ${SMTP_FROM_NAME:-SignalDesk}
+      Email__Smtp__PublicWebUrl: ${PUBLIC_WEB_URL:-http://localhost:5173}
+      Email__Inbound__SharedSecret: ${INBOUND_EMAIL_SHARED_SECRET:-}
+      DataProtection__Path: /app/data/protection-keys
     ports:
       - "127.0.0.1:5141:8080"
+    volumes:
+      - attachments_data:/app/data/attachments
+      - data_protection_keys:/app/data/protection-keys
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,6 +114,21 @@ services:
         condition: service_healthy
       opensearch:
         condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: signaldesk-frontend:local
+    profiles: [application]
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:8080
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      api:
+        condition: service_started
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.146.0
@@ -159,3 +188,5 @@ volumes:
   opensearch_data:
   prometheus_data:
   grafana_data:
+  attachments_data:
+  data_protection_keys:

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/auth'
+import { customersApi } from '@/api/customers'
 import { usersApi } from '@/api/users'
 import type { UserDto } from '@/types'
 import { AppLayout, PageHeader } from '@/components/layout/AppLayout'
@@ -18,12 +19,14 @@ const ROLE_OPTIONS = [
   { value: 'SupportAgent', label: 'Support Agent' },
   { value: 'SupportManager', label: 'Support Manager' },
   { value: 'OrganizationAdmin', label: 'Organization Admin' },
+  { value: 'Customer', label: 'Customer Portal' },
 ]
 
 const ROLE_COLORS: Record<string, string> = {
   OrganizationAdmin: '#a78bfa',
   SupportManager: '#22d3ee',
   SupportAgent: 'var(--text-muted)',
+  Customer: 'var(--status-assigned-color)',
 }
 
 export function UsersPage() {
@@ -41,7 +44,7 @@ export function UsersPage() {
 
   return (
     <AppLayout>
-      <div style={{ padding: '2rem', maxWidth: 900, margin: '0 auto', width: '100%' }}>
+      <div className="sd-style-e78fdc50">
         <PageHeader
           title="Organization Users"
           subtitle={users.length > 0 ? `${users.length} members` : 'Manage team members and their access levels'}
@@ -63,14 +66,9 @@ export function UsersPage() {
         )}
 
         {!isLoading && !isError && users.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          <div className="sd-style-99791112">
             {/* Header */}
-            <div style={{
-              display: 'grid', gridTemplateColumns: '1fr 160px 100px',
-              gap: '0.75rem', padding: '8px 16px',
-              fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.05em',
-              textTransform: 'uppercase', color: 'var(--text-muted)',
-            }}>
+            <div className="sd-style-27e6e84b">
               <span>User</span><span>Role</span><span>Status</span>
             </div>
 
@@ -92,37 +90,29 @@ export function UsersPage() {
 }
 
 function UserRow({ user, isSelf }: { user: UserDto; isSelf: boolean }) {
+  const queryClient = useQueryClient()
+  const resendInvite = useMutation({ mutationFn: () => usersApi.resendInvite(user.id), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['org-users'] }) })
   return (
     <div
-      style={{
-        display: 'grid', gridTemplateColumns: '1fr 160px 100px',
-        gap: '0.75rem', alignItems: 'center', padding: '12px 16px',
-        borderRadius: 'var(--radius-md)',
-        background: 'var(--bg-card)',
-        border: `1px solid ${isSelf ? 'var(--accent-glow)' : 'var(--border-subtle)'}`,
-        transition: 'all var(--t-fast)',
-        animation: 'fadeIn 0.2s ease both',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+     className={`sd-style-427bfcb6 user-row${isSelf ? ' user-row-self' : ''}`}>
+      <div className="sd-style-f01088fb">
         <Avatar name={user.fullName} size={32} />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className="sd-style-3922d326">
+          <div className="sd-style-cd8cd659">
             {user.fullName}
             {isSelf && (
-              <span style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 700, padding: '1px 6px', borderRadius: 'var(--radius-full)', background: 'var(--accent-light)', border: '1px solid var(--accent-glow)' }}>you</span>
+              <span className="sd-style-652d1629">you</span>
             )}
           </div>
-          <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.email}</div>
+          <div className="sd-style-dfbf9950">{user.email}</div>
         </div>
       </div>
 
       <Badge label={user.role} color={ROLE_COLORS[user.role] ?? 'var(--text-muted)'} />
 
-      <span style={{
-        fontSize: '0.72rem', fontWeight: 600,
-        color: user.status === 'Active' ? 'var(--status-resolved-color)' : 'var(--text-muted)',
-      }}>
+      {user.status === 'Invited' && <Button size="sm" variant="secondary" loading={resendInvite.isPending} onClick={() => resendInvite.mutate()}>Resend invitation</Button>}
+
+      <span className={`sd-style-bdf973ff user-status${user.status === 'Active' ? ' active' : ''}`}>
         {user.status}
       </span>
 
@@ -131,30 +121,34 @@ function UserRow({ user, isSelf }: { user: UserDto; isSelf: boolean }) {
 }
 
 function CreateUserForm({ onSuccess }: { onSuccess: () => void }) {
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'SupportAgent' })
+  const [form, setForm] = useState({ fullName: '', email: '', role: 'SupportAgent', customerId: '' })
   const [error, setError] = useState('')
+  const customerQuery = useQuery({ queryKey: ['customers', 'portal-user-select'], queryFn: () => customersApi.list({ page: 1, pageSize: 100 }) })
+  const customerOptions = (customerQuery.data?.data.data ?? []).map(customer => ({ value: customer.id, label: `${customer.name} (${customer.email})` }))
 
   const create = useMutation({
-    mutationFn: () => authApi.createUser(form),
+    mutationFn: () => {
+      const { customerId, ...details } = form
+      return authApi.inviteUser({ ...details, ...(form.role === 'Customer' ? { customerId } : {}) })
+    },
     onSuccess,
     onError: (err) => setError(getApiError(err)),
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }}
-      style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="sd-style-2c54f9d8">
+      {error && <p className="sd-style-e29953df">{error}</p>}
       <Input id="user-name" label="Full Name" value={form.fullName}
         onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} required />
       <Input id="user-email" label="Email" type="email" value={form.email}
         onChange={e => setForm(p => ({ ...p, email: e.target.value }))} required />
-      <Input id="user-password" label="Temporary Password" type="password" value={form.password}
-        onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
-        hint="Min 12 characters" required />
       <Select label="Role" value={form.role}
         onChange={v => setForm(p => ({ ...p, role: v }))} options={ROLE_OPTIONS} />
-      <Button id="user-submit" type="submit" loading={create.isPending} style={{ width: '100%' }}>
-        Create User
+      {form.role === 'Customer' && <Select label="Linked customer" value={form.customerId}
+        onChange={v => setForm(p => ({ ...p, customerId: v }))} options={[{ value: '', label: 'Choose a customer' }, ...customerOptions]} />}
+      {form.role === 'Customer' && <p className="text-muted">The login email must match the selected customer. The invitation email contains a one-time password setup link.</p>}
+      <Button id="user-submit" type="submit" loading={create.isPending} className="sd-style-0466783d">
+        Send invitation
       </Button>
     </form>
   )

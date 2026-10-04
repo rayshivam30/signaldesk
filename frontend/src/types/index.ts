@@ -13,7 +13,7 @@ export type TicketPriority = 'Low' | 'Medium' | 'High' | 'Urgent'
 
 export type MessageType = 'CustomerMessage' | 'AgentReply' | 'InternalNote'
 
-export type UserRole = 'OrganizationAdmin' | 'SupportManager' | 'SupportAgent'
+export type UserRole = 'OrganizationAdmin' | 'SupportManager' | 'SupportAgent' | 'Customer'
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -27,7 +27,6 @@ export interface UserSummary {
 }
 
 export interface AuthResponse {
-  accessToken: string
   expiresAt: string
   user: UserSummary
 }

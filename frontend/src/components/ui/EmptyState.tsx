@@ -9,27 +9,15 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '4rem 2rem',
-      gap: '1rem',
-      textAlign: 'center',
-    }}>
+    <div className="sd-style-21c3003b">
       {icon && (
-        <div style={{
-          fontSize: '2.5rem',
-          opacity: 0.3,
-          marginBottom: '0.5rem',
-        }}>{icon}</div>
+        <div className="sd-style-517527ec">{icon}</div>
       )}
-      <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{title}</h3>
+      <h3 className="sd-style-c364ccde">{title}</h3>
       {description && (
-        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', maxWidth: 380, lineHeight: 1.7 }}>{description}</p>
+        <p className="sd-style-d00c0699">{description}</p>
       )}
-      {action && <div style={{ marginTop: '0.5rem' }}>{action}</div>}
+      {action && <div className="sd-style-3dc98b5e">{action}</div>}
     </div>
   )
 }
@@ -42,34 +30,14 @@ interface ErrorStateProps {
 
 export function ErrorState({ title = 'Something went wrong', message, onRetry }: ErrorStateProps) {
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '4rem 2rem',
-      gap: '0.75rem',
-      textAlign: 'center',
-    }}>
-      <div style={{ fontSize: '2rem', opacity: 0.5 }}>⚠️</div>
-      <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--status-escalated-color)' }}>{title}</h3>
-      {message && <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', maxWidth: 400 }}>{message}</p>}
+    <div className="sd-style-0bf3c264">
+      <div className="sd-style-f53dfc19">⚠️</div>
+      <h3 className="sd-style-f47cfb1f">{title}</h3>
+      {message && <p className="sd-style-e7cf336c">{message}</p>}
       {onRetry && (
         <button
           onClick={onRetry}
-          style={{
-            marginTop: '0.5rem',
-            padding: '7px 16px',
-            fontSize: '0.85rem',
-            fontFamily: 'inherit',
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: 'var(--bg-elevated)',
-            border: '1px solid var(--border-default)',
-            borderRadius: 'var(--radius-sm)',
-            color: 'var(--text-primary)',
-          }}
-        >
+         className="sd-style-5335aebc">
           Try again
         </button>
       )}

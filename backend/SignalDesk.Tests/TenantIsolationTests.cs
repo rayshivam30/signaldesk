@@ -31,6 +31,30 @@ public class TenantIsolationTests
     }
 
     [Fact]
+    public void QueryFilter_ProtectsMessagesAttachmentsUsersAndAccountTokens()
+    {
+        var organizationId = Guid.NewGuid();
+        var tenantContext = new TenantContext();
+        tenantContext.SetTenant(organizationId);
+        using var db = CreateContext(tenantContext);
+
+        var queries = new[]
+        {
+            db.TicketMessages.ToQueryString(),
+            db.TicketAttachments.ToQueryString(),
+            db.Users.ToQueryString(),
+            db.AccountActionTokens.ToQueryString(),
+            db.OutboxMessages.ToQueryString()
+        };
+
+        foreach (var sql in queries)
+        {
+            Assert.Contains("\"OrganizationId\" =", sql);
+            Assert.Contains(organizationId.ToString(), sql);
+        }
+    }
+
+    [Fact]
     public async Task SaveChangesAsync_WithoutTenant_RejectsTenantScopedWrites()
     {
         using var db = CreateContext(new TenantContext());

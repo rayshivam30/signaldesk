@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { knowledgeApi } from '@/api/knowledge'
-import type { ArticleStatus, KnowledgeArticleDto } from '@/types'
+import type { KnowledgeArticleDto } from '@/types'
 import { useAuthStore } from '@/stores/authStore'
 import { AppLayout, PageHeader } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
@@ -12,12 +12,6 @@ import { ConfirmModal, Modal } from '@/components/ui/Modal'
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { formatDate, getApiError } from '@/utils/format'
-
-const statusColors: Record<ArticleStatus, { color: string; bg: string }> = {
-  Draft: { color: '#fbbf24', bg: 'rgba(251,191,36,0.1)' },
-  Published: { color: '#34d399', bg: 'rgba(52,211,153,0.1)' },
-  Archived: { color: '#94a3b8', bg: 'rgba(148,163,184,0.1)' },
-}
 
 export function KnowledgePage() {
   const queryClient = useQueryClient()
@@ -91,33 +85,32 @@ export function KnowledgePage() {
 
   return (
     <AppLayout>
-      <div style={{ padding: '2rem', maxWidth: 1180, margin: '0 auto', width: '100%' }}>
+      <div className="sd-style-5b614ab2">
         <PageHeader
           title="Knowledge base"
           subtitle="Search approved guidance and manage your team's support articles."
           action={canManage ? <Button onClick={() => openEditor()} icon={<span>＋</span>}>New article</Button> : undefined}
         />
 
-        <form onSubmit={applySearch} style={{ display: 'flex', gap: '0.65rem', marginBottom: '1rem' }}>
+        <form onSubmit={applySearch} className="sd-style-19240cfb">
           <Input
             aria-label="Search knowledge articles"
             placeholder="Search published guidance…"
             value={searchInput}
             onChange={event => setSearchInput(event.target.value)}
-            style={{ minWidth: 0 }}
-          />
+           className="sd-style-3922d326"/>
           <Button type="submit" variant="secondary" disabled={!searchInput.trim()}>Search</Button>
           {semanticQuery && <Button type="button" variant="ghost" onClick={clearSearch}>Clear</Button>}
         </form>
 
         {!semanticQuery && (
-          <div style={{ maxWidth: 260, marginBottom: '1.25rem' }}>
+          <div className="sd-style-c61f647e">
             <Select label="Status" value={status} onChange={value => { setStatus(value); setPage(1) }} placeholder="All statuses"
               options={[{ value: 'Draft', label: 'Draft' }, { value: 'Published', label: 'Published' }, { value: 'Archived', label: 'Archived' }]} />
           </div>
         )}
 
-        {actionError && <div role="alert" style={{ marginBottom: '1rem', color: '#f87171', fontSize: '0.86rem' }}>{actionError}</div>}
+        {actionError && <div role="alert" className="sd-style-22ebfe64">{actionError}</div>}
         {loading && <PageSpinner />}
         {isError && <ErrorState message="Knowledge articles could not be loaded." onRetry={() => { void refetch() }} />}
         {articleId && articleQuery.isLoading && <PageSpinner />}
@@ -136,8 +129,8 @@ export function KnowledgePage() {
 
         {!loading && !isError && articles.length > 0 && (
           <>
-            {semanticQuery && <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', marginBottom: '0.8rem' }}>Semantic results for “{semanticQuery}”</p>}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: '0.8rem' }}>
+            {semanticQuery && <p className="sd-style-9aa6dcc6">Semantic results for “{semanticQuery}”</p>}
+            <div className="sd-style-d72a18bf">
               {articles.map(article => (
                 <ArticleCard
                   key={article.id}
@@ -152,9 +145,9 @@ export function KnowledgePage() {
               ))}
             </div>
             {!semanticQuery && pagination && pagination.totalPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', marginTop: '1.5rem' }}>
+              <div className="sd-style-41aaee98">
                 <Button variant="secondary" size="sm" disabled={!pagination.hasPreviousPage} onClick={() => setPage(current => current - 1)}>Previous</Button>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Page {pagination.page} of {pagination.totalPages}</span>
+                <span className="sd-style-cd25b819">Page {pagination.page} of {pagination.totalPages}</span>
                 <Button variant="secondary" size="sm" disabled={!pagination.hasNextPage} onClick={() => setPage(current => current + 1)}>Next</Button>
               </div>
             )}
@@ -203,21 +196,20 @@ function ArticleCard({
   onArchive: () => void
   publishing: boolean
 }) {
-  const badge = statusColors[article.status]
   return (
-    <article style={{ display: 'flex', flexDirection: 'column', padding: '1.15rem', borderRadius: 'var(--radius-lg)', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', minHeight: 230 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.65rem' }}>
-        <span style={{ color: 'var(--cyan)', fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase' }}>{article.category}</span>
-        <span style={{ color: badge.color, background: badge.bg, borderRadius: 'var(--radius-full)', padding: '2px 9px', fontSize: '0.68rem', fontWeight: 700 }}>{article.status}</span>
+    <article className="sd-style-51067eed">
+      <div className="sd-style-a6f189d6">
+        <span className="sd-style-6e47b54d">{article.category}</span>
+        <span data-article-status={article.status} className="sd-style-8a6d5f97 article-status">{article.status}</span>
       </div>
-      <h2 style={{ fontSize: '1rem', lineHeight: 1.4, marginBottom: '0.45rem' }}>{article.title}</h2>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: 1.65, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>{article.content}</p>
-      <div style={{ marginTop: 'auto', paddingTop: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>v{article.version} · Updated {formatDate(article.updatedAt)}</span>
+      <h2 className="sd-style-2ee1ed3c">{article.title}</h2>
+      <p className="sd-style-75aade82">{article.content}</p>
+      <div className="sd-style-6e342d7f">
+        <span className="sd-style-c8cd44c7">v{article.version} · Updated {formatDate(article.updatedAt)}</span>
         <Button size="sm" variant="ghost" onClick={onView}>Read</Button>
       </div>
       {canManage && article.status !== 'Archived' && (
-        <div style={{ display: 'flex', gap: '0.45rem', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.65rem', marginTop: '0.55rem' }}>
+        <div className="sd-style-77ad767c">
           <Button size="sm" variant="secondary" onClick={onEdit}>Edit</Button>
           {article.status === 'Draft' && <Button size="sm" onClick={onPublish} loading={publishing}>Publish</Button>}
           <Button size="sm" variant="danger" onClick={onArchive}>Archive</Button>
@@ -228,17 +220,16 @@ function ArticleCard({
 }
 
 function ArticleDetail({ article, canManage, onEdit }: { article: KnowledgeArticleDto; canManage: boolean; onEdit: () => void }) {
-  const badge = statusColors[article.status]
   return (
     <div>
-      <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginBottom: '1rem' }}>
-        <span style={{ color: 'var(--cyan)', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase' }}>{article.category}</span>
-        <span style={{ color: badge.color, background: badge.bg, borderRadius: 'var(--radius-full)', padding: '2px 9px', fontSize: '0.68rem', fontWeight: 700 }}>{article.status}</span>
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Version {article.version}</span>
+      <div className="sd-style-1523d598">
+        <span className="sd-style-12d75a6b">{article.category}</span>
+        <span data-article-status={article.status} className="sd-style-8a6d5f97 article-status">{article.status}</span>
+        <span className="sd-style-169affb1">Version {article.version}</span>
       </div>
-      <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--text-secondary)', lineHeight: 1.8, fontSize: '0.9rem' }}>{article.content}</div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.8rem', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.9rem', marginTop: '1.2rem' }}>
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>{article.status === 'Published' ? `Published ${formatDate(article.publishedAt)}` : `Updated ${formatDate(article.updatedAt)}`}</span>
+      <div className="sd-style-8694a1fd">{article.content}</div>
+      <div className="sd-style-db6a3335">
+        <span className="sd-style-169affb1">{article.status === 'Published' ? `Published ${formatDate(article.publishedAt)}` : `Updated ${formatDate(article.updatedAt)}`}</span>
         {canManage && article.status !== 'Archived' && <Button size="sm" variant="secondary" onClick={onEdit}>Edit article</Button>}
       </div>
     </div>
@@ -249,6 +240,7 @@ function ArticleEditor({ article, onCancel, onSaved }: { article: KnowledgeArtic
   const [title, setTitle] = useState(article?.title ?? '')
   const [category, setCategory] = useState(article?.category ?? '')
   const [content, setContent] = useState(article?.content ?? '')
+  const [preview, setPreview] = useState(false)
   const [error, setError] = useState('')
   const save = useMutation({
     mutationFn: () => article
@@ -259,13 +251,19 @@ function ArticleEditor({ article, onCancel, onSaved }: { article: KnowledgeArtic
   })
 
   return (
-    <form onSubmit={event => { event.preventDefault(); setError(''); save.mutate() }} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-      {error && <p role="alert" style={{ color: '#f87171', fontSize: '0.82rem' }}>{error}</p>}
+    <form onSubmit={event => { event.preventDefault(); setError(''); save.mutate() }} className="sd-style-9655bf5d">
+      {error && <p role="alert" className="sd-style-6f474370">{error}</p>}
+      <div className="knowledge-editor-tabs" role="group" aria-label="Article editor view">
+        <Button type="button" variant={preview ? 'secondary' : 'primary'} size="sm" aria-pressed={!preview} onClick={() => setPreview(false)}>Edit</Button>
+        <Button type="button" variant={preview ? 'primary' : 'secondary'} size="sm" aria-pressed={preview} onClick={() => setPreview(true)}>Preview</Button>
+      </div>
+      {preview ? <article className="knowledge-preview"><span>{category || 'Uncategorized'}</span><h2>{title || 'Untitled article'}</h2><div className="knowledge-preview-body">{content || 'Article content preview appears here.'}</div></article> : <>
       <Input label="Title" value={title} onChange={event => setTitle(event.target.value)} maxLength={300} required />
       <Input label="Category" value={category} onChange={event => setCategory(event.target.value)} maxLength={100} placeholder="e.g. Billing, Account access" required />
       <TextArea label="Article content" value={content} onChange={event => setContent(event.target.value)} rows={12} required />
-      {article?.status === 'Published' && <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Saving creates a new version and queues its search index update.</p>}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.35rem' }}>
+      </>}
+      {article?.status === 'Published' && <p className="sd-style-e595b0d9">Saving creates a new version and queues its search index update.</p>}
+      <div className="sd-style-a8528076">
         <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button type="submit" loading={save.isPending}>{article ? 'Save changes' : 'Create draft'}</Button>
       </div>

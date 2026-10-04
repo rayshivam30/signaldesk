@@ -13,6 +13,7 @@ export function LoginPage() {
   const [slug, setSlug]       = useState('')
   const [email, setEmail]     = useState('')
   const [password, setPassword] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
   const [error, setError]     = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -21,10 +22,10 @@ export function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      const res = await authApi.login({ organizationSlug: slug, email, password })
-      const { accessToken, user } = res.data
-      setAuth(accessToken, user)
-      navigate('/tickets')
+      const res = await authApi.login({ organizationSlug: slug, email, password, mfaCode: mfaCode || undefined })
+      const { expiresAt, user } = res.data
+      setAuth(user, expiresAt)
+      navigate(user.role === 'Customer' ? '/portal' : '/tickets')
     } catch (err) {
       setError(getApiError(err))
     } finally {
@@ -34,29 +35,17 @@ export function LoginPage() {
 
   return (
     <AuthShell>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-        <div style={{ textAlign: 'center', marginBottom: '0.5rem' }}>
-          <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📡</div>
-          <h1 style={{
-            fontSize: '1.6rem', fontWeight: 800,
-            background: 'linear-gradient(135deg, #a78bfa 0%, #22d3ee 100%)',
-            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}>Sign in to SignalDesk</h1>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+      <form onSubmit={handleSubmit} className="sd-style-ae1f6892">
+        <div className="sd-style-b1910ee7">
+          <img src="/favicon.svg" alt="" width="38" height="38" />
+          <h1 className="sd-style-9d77eaec">Sign in to SignalDesk</h1>
+          <p className="sd-style-41884ea6">
             Customer support operations platform
           </p>
         </div>
 
         {error && (
-          <div style={{
-            padding: '10px 14px',
-            borderRadius: 'var(--radius-sm)',
-            background: 'rgba(248,113,113,0.1)',
-            border: '1px solid rgba(248,113,113,0.25)',
-            color: '#f87171',
-            fontSize: '0.84rem',
-          }}>
+          <div className="sd-style-2b86b4e2">
             {error}
           </div>
         )}
@@ -71,6 +60,7 @@ export function LoginPage() {
           autoComplete="organization"
           required
         />
+        <Input id="login-mfa" label="Authenticator code (if enabled)" inputMode="numeric" autoComplete="one-time-code" value={mfaCode} onChange={event => setMfaCode(event.target.value)} maxLength={6} />
         <Input
           id="login-email"
           label="Email"
@@ -92,14 +82,15 @@ export function LoginPage() {
           required
         />
 
-        <Button id="login-submit" type="submit" loading={loading} size="lg" style={{ width: '100%', marginTop: '0.25rem' }}>
+        <Button id="login-submit" type="submit" loading={loading} size="lg" className="sd-style-8b804706">
           Sign In
         </Button>
 
-        <p style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+        <p className="sd-style-996aad97">
           New to SignalDesk?{' '}
-          <Link to="/register" style={{ color: 'var(--accent)', fontWeight: 600 }}>Register your organization</Link>
+          <Link to="/register" className="sd-style-64ac89c9">Register your organization</Link>
         </p>
+        <p><Link to="/forgot-password">Forgot your password?</Link></p>
       </form>
     </AuthShell>
   )
@@ -107,39 +98,12 @@ export function LoginPage() {
 
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: 'var(--bg-base)',
-      padding: '2rem',
-      position: 'relative',
-      overflow: 'hidden',
-    }}>
+    <div className="sd-style-b67d34fe">
       {/* Background glow blobs */}
-      <div style={{
-        position: 'absolute', inset: 0, pointerEvents: 'none',
-        background: 'radial-gradient(ellipse 60% 50% at 30% 30%, rgba(124,58,237,0.08) 0%, transparent 70%)',
-      }} />
-      <div style={{
-        position: 'absolute', inset: 0, pointerEvents: 'none',
-        background: 'radial-gradient(ellipse 50% 40% at 70% 70%, rgba(34,211,238,0.05) 0%, transparent 70%)',
-      }} />
+      <div  className="sd-style-46ba60fb"/>
+      <div  className="sd-style-ed205827"/>
 
-      <div style={{
-        width: '100%',
-        maxWidth: 420,
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-default)',
-        borderRadius: 'var(--radius-xl)',
-        padding: '2.25rem 2rem',
-        backdropFilter: 'blur(20px)',
-        boxShadow: 'var(--shadow-lg)',
-        animation: 'fadeIn 0.3s ease both',
-        position: 'relative',
-        zIndex: 1,
-      }}>
+      <div className="sd-style-a8b38dbd">
         {children}
       </div>
     </div>

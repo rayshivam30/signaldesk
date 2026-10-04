@@ -78,6 +78,7 @@ public class AiTriageWorkerTests
         {
             eventType = "TicketCreated",
             aggregateId = ticketId.ToString(),
+            correlationId = ticketId.ToString("N"),
             organizationId = orgId,
             occurredAt = DateTimeOffset.UtcNow,
             payload = new
@@ -105,6 +106,7 @@ public class AiTriageWorkerTests
 
         Assert.Equal("Completed", aiRun.Status);
         Assert.Equal("Triage", aiRun.RunType);
+        Assert.Equal(ticket.Id.ToString("N"), aiRun.EventId);
         Assert.NotNull(aiRun.ParsedOutputJson);
         Assert.Null(aiRun.ErrorMessage);
     }

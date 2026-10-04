@@ -25,7 +25,7 @@ export function TeamsPage() {
 
   return (
     <AppLayout>
-      <div style={{ padding: '2rem', maxWidth: 900, margin: '0 auto', width: '100%' }}>
+      <div className="sd-style-e78fdc50">
         <PageHeader
           title="Support Teams"
           subtitle={`${teams.length} teams in your organization`}
@@ -47,11 +47,7 @@ export function TeamsPage() {
         )}
 
         {!isLoading && !isError && teams.length > 0 && (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-            gap: '0.75rem',
-          }}>
+          <div className="sd-style-e807975d">
             {teams.map((team) => <TeamCard key={team.id} team={team} />)}
           </div>
         )}
@@ -68,38 +64,20 @@ export function TeamsPage() {
 }
 
 function TeamCard({ team }: { team: TeamDto }) {
-  const [hovered, setHovered] = useState(false)
-
   return (
     <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        padding: '1.25rem',
-        borderRadius: 'var(--radius-lg)',
-        background: hovered ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-        border: `1px solid ${hovered ? 'var(--border-default)' : 'var(--border-subtle)'}`,
-        transition: 'all var(--t-fast)',
-        animation: 'fadeIn 0.2s ease both',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '0.6rem' }}>
-        <div style={{
-          width: 36, height: 36, borderRadius: 'var(--radius-sm)',
-          background: 'linear-gradient(135deg, var(--accent-light) 0%, var(--cyan-light) 100%)',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: '1rem', flexShrink: 0,
-        }}>
+      className="sd-style-5c0814f2 hover-card">
+      <div className="sd-style-e44b528f">
+        <div className="sd-style-4d5db78e">
           🏷️
         </div>
         <div>
-          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>{team.name}</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Created {formatDate(team.createdAt)}</div>
+          <div className="sd-style-2cac2315">{team.name}</div>
+          <div className="sd-style-6cfae27e">Created {formatDate(team.createdAt)}</div>
         </div>
       </div>
       {team.description && (
-        <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>{team.description}</p>
+        <p className="sd-style-c525f6b9">{team.description}</p>
       )}
     </div>
   )
@@ -117,14 +95,13 @@ function CreateTeamForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }}
-      style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="sd-style-2c54f9d8">
+      {error && <p className="sd-style-e29953df">{error}</p>}
       <Input id="team-name" label="Team Name" value={name} onChange={e => setName(e.target.value)}
         placeholder="e.g. Billing Support" required />
       <Input id="team-desc" label="Description" value={description} onChange={e => setDescription(e.target.value)}
         placeholder="What does this team handle?" />
-      <Button id="team-submit" type="submit" loading={create.isPending} style={{ width: '100%' }}>Create Team</Button>
+      <Button id="team-submit" type="submit" loading={create.isPending} className="sd-style-0466783d">Create Team</Button>
     </form>
   )
 }

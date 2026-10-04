@@ -1,27 +1,25 @@
 import type { ReactNode } from 'react'
 import { Sidebar } from './Sidebar'
+import { SessionExpiryBanner } from '@/components/ui/SessionExpiryBanner'
+import { ConnectionIndicator } from '@/components/ui/ConnectionIndicator'
+import type { RealtimeConnectionState } from '@/hooks/useTicketRealtime'
 
 interface AppLayoutProps {
   children: ReactNode
+  connectionState?: RealtimeConnectionState
+  onlineAgentCount?: number
 }
 
-export function AppLayout({ children }: AppLayoutProps) {
+export function AppLayout({ children, connectionState, onlineAgentCount }: AppLayoutProps) {
   return (
-    <div style={{
-      display: 'flex',
-      minHeight: '100vh',
-      background: 'var(--bg-base)',
-    }}>
+    <div className="app-shell sd-style-58783b3f">
       <Sidebar />
-      <main style={{
-        flex: 1,
-        minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}>
+      <main className="app-main sd-style-e70369ad">
         {children}
       </main>
+      {connectionState && <ConnectionIndicator state={connectionState} />}
+      {onlineAgentCount !== undefined && <div className="presence-indicator" aria-label={`${onlineAgentCount} other agents online`}>{onlineAgentCount} {onlineAgentCount === 1 ? 'teammate' : 'teammates'} online</div>}
+      <SessionExpiryBanner />
     </div>
   )
 }
@@ -34,29 +32,14 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, action }: PageHeaderProps) {
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: '1rem',
-      marginBottom: '1.5rem',
-    }}>
+    <div className="sd-style-d553eb22">
       <div>
-        <h1 style={{
-          fontSize: '1.4rem',
-          fontWeight: 800,
-          color: 'var(--text-primary)',
-          lineHeight: 1.2,
-        }}>{title}</h1>
+        <h1 className="sd-style-d5cfaf99">{title}</h1>
         {subtitle && (
-          <p style={{
-            fontSize: '0.85rem',
-            color: 'var(--text-muted)',
-            marginTop: '3px',
-          }}>{subtitle}</p>
+          <p className="sd-style-498b7e9c">{subtitle}</p>
         )}
       </div>
-      {action && <div style={{ flexShrink: 0 }}>{action}</div>}
+      {action && <div className="sd-style-6ee0661e">{action}</div>}
     </div>
   )
 }

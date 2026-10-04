@@ -117,7 +117,7 @@ All `4xx` and `5xx` error responses adhere strictly to the RFC 7807 standard:
 
 ## 5. Idempotent Retries (`Idempotency-Key`)
 
-For state-mutating operations that clients may retry on network disconnects (e.g. `POST /api/v1/tickets`, `POST /api/v1/tickets/{id}/messages`), clients may supply an `Idempotency-Key` HTTP header:
+For state-mutating operations that clients may retry on network disconnects (e.g. `POST /api/v1/tickets`, `POST /api/v1/tickets/{id}/messages`, customer-portal writes, and signed inbound email), clients may supply an `Idempotency-Key` HTTP header. The inbound email webhook requires it:
 
 ```http
 POST /api/v1/tickets HTTP/1.1

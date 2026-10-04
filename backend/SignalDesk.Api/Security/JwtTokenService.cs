@@ -19,7 +19,7 @@ public sealed class JwtTokenService : IAccessTokenService
             ?? throw new InvalidOperationException("JWT issuer is not configured.");
         _audience = configuration["Authentication:Jwt:Audience"]
             ?? throw new InvalidOperationException("JWT audience is not configured.");
-        _tokenMinutes = configuration.GetValue<int>("Authentication:Jwt:AccessTokenMinutes", 30);
+        _tokenMinutes = configuration.GetValue<int>("Authentication:Jwt:AccessTokenMinutes", 15);
         if (_tokenMinutes is < 1 or > 1440)
             throw new InvalidOperationException("JWT access token lifetime must be between 1 and 1440 minutes.");
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ticketsApi } from '@/api/tickets'
 import { customersApi } from '@/api/customers'
@@ -25,6 +25,8 @@ export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
   const [priority, setPriority]     = useState<TicketPriority>('Medium')
   const [error, setError]           = useState('')
   const [loading, setLoading]       = useState(false)
+  const idempotencyKey = useRef(crypto.randomUUID())
+  const rotateRequestKey = () => { idempotencyKey.current = crypto.randomUUID() }
 
   const { data: customersData } = useQuery({
     queryKey: ['customers-dropdown'],
@@ -42,7 +44,7 @@ export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
     setError('')
     setLoading(true)
     try {
-      await ticketsApi.create({ customerId, subject, description, priority })
+      await ticketsApi.create({ customerId, subject, description, priority }, idempotencyKey.current)
       onSuccess()
     } catch (err) {
       setError(getApiError(err))
@@ -52,37 +54,33 @@ export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+    <form onSubmit={handleSubmit} className="sd-style-ae1f6892">
       {error && (
-        <div style={{
-          padding: '9px 13px', borderRadius: 'var(--radius-sm)',
-          background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.25)',
-          color: '#f87171', fontSize: '0.84rem',
-        }}>{error}</div>
+        <div className="sd-style-5922d3dd">{error}</div>
       )}
 
       <Select
         label="Customer"
         value={customerId}
-        onChange={setCustomerId}
+        onChange={(value) => { setCustomerId(value); rotateRequestKey() }}
         options={customerOptions}
         placeholder="Select a customer…"
       />
 
       <Input id="ticket-subject" label="Subject" value={subject}
-        onChange={(e) => setSubject(e.target.value)}
+        onChange={(e) => { setSubject(e.target.value); rotateRequestKey() }}
         placeholder="Brief description of the issue"
         required />
 
       <TextArea id="ticket-description" label="Description" value={description}
-        onChange={(e) => setDescription(e.target.value)}
+        onChange={(e) => { setDescription(e.target.value); rotateRequestKey() }}
         placeholder="Provide full details…"
         rows={5} />
 
-      <Select label="Priority" value={priority} onChange={(v) => setPriority(v as TicketPriority)}
+      <Select label="Priority" value={priority} onChange={(v) => { setPriority(v as TicketPriority); rotateRequestKey() }}
         options={PRIORITY_OPTIONS} />
 
-      <Button id="ticket-submit" type="submit" loading={loading} style={{ width: '100%' }}>
+      <Button id="ticket-submit" type="submit" loading={loading} className="sd-style-0466783d">
         Create Ticket
       </Button>
     </form>

@@ -231,14 +231,16 @@ public sealed class AiTriageWorker : BackgroundService
         // RabbitMQ delivery and the transactional outbox are at-least-once.
         // Once triage has committed, a redelivered TicketCreated event must
         // not call the AI provider or emit another completion event.
-        var triageAlreadyCompleted = await db.AiRuns
-            .AnyAsync(run => run.TicketId == ticket.Id &&
-                             run.RunType == "Triage" &&
-                             run.Status == "Completed", cancellationToken);
-        if (triageAlreadyCompleted)
+        var eventId = string.IsNullOrWhiteSpace(envelope.CorrelationId) ? null : envelope.CorrelationId;
+        var eventAlreadyProcessed = await db.AiRuns.AnyAsync(run =>
+            (eventId != null && run.EventId == eventId && run.TicketId == ticket.Id && run.RunType == "Triage") ||
+            (eventId == null && run.TicketId == ticket.Id && run.RunType == "Triage" && run.Status == "Completed"),
+            cancellationToken);
+        if (eventAlreadyProcessed)
         {
             _logger.LogInformation(
-                "AI triage: ticket {TicketId} was already completed — skipping duplicate event",
+                "AI triage: event {EventId} for ticket {TicketId} was already recorded — skipping duplicate delivery",
+                eventId ?? "legacy",
                 ticket.Id);
             return;
         }
@@ -325,6 +327,7 @@ public sealed class AiTriageWorker : BackgroundService
         {
             OrganizationId = ticket.OrganizationId,
             TicketId = ticket.Id,
+            EventId = eventId,
             RunType = "Triage",
             ModelName = result?.ModelName ?? "unknown",
             ModelVersion = result?.ModelVersion ?? "unknown",
@@ -386,6 +389,7 @@ public sealed class AiTriageWorker : BackgroundService
 
     private sealed class OutboxEnvelope
     {
+        public string CorrelationId { get; set; } = string.Empty;
         public string EventType { get; set; } = string.Empty;
         public string AggregateId { get; set; } = string.Empty;
         public Guid OrganizationId { get; set; }

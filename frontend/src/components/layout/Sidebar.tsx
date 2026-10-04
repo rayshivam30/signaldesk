@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
+import { authApi } from '@/api/auth'
 
 interface NavItem {
   to: string
@@ -12,6 +13,8 @@ const agentNav: NavItem[] = [
   { to: '/tickets', icon: '🎫', label: 'Tickets' },
   { to: '/knowledge', icon: '📚', label: 'Knowledge base' },
   { to: '/notifications', icon: '🔔', label: 'Notifications' },
+  { to: '/analytics', icon: '📊', label: 'Analytics' },
+  { to: '/account/security', icon: '🔐', label: 'Account security' },
 ]
 
 const adminNav: NavItem[] = [
@@ -28,56 +31,28 @@ export function Sidebar() {
   const isAdmin = user?.role === 'OrganizationAdmin'
   const isManager = user?.role === 'SupportManager'
 
-  function handleLogout() {
+  async function handleLogout() {
+    try { await authApi.logout() } catch { /* Clear local user state even when the API is unavailable. */ }
     clearAuth()
     navigate('/login')
   }
 
   return (
-    <aside style={{
-      width: 'var(--sidebar-w)',
-      minWidth: 'var(--sidebar-w)',
-      height: '100vh',
-      background: 'var(--bg-surface)',
-      borderRight: '1px solid var(--border-subtle)',
-      display: 'flex',
-      flexDirection: 'column',
-      padding: '0',
-      position: 'sticky',
-      top: 0,
-      zIndex: 100,
-    }}>
+    <aside className="app-sidebar sd-style-1737e5f7">
       {/* Logo */}
-      <div style={{
-        padding: '1.25rem 1.25rem 1rem',
-        borderBottom: '1px solid var(--border-subtle)',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{
-            width: 32, height: 32,
-            background: 'linear-gradient(135deg, var(--accent) 0%, #22d3ee 100%)',
-            borderRadius: 'var(--radius-sm)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '1rem', flexShrink: 0,
-            boxShadow: '0 2px 12px var(--accent-glow)',
-          }}>
-            📡
+      <div className="app-sidebar-brand sd-style-f24be1b7">
+        <div className="sd-style-b87ca324">
+          <div className="sd-style-283c4fc8">
+            <img src="/favicon.svg" alt="" width="24" height="24" />
           </div>
-          <span style={{
-            fontWeight: 800,
-            fontSize: '1.05rem',
-            background: 'linear-gradient(135deg, #a78bfa 0%, #22d3ee 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}>
+          <span className="sd-style-47b0c38c">
             SignalDesk
           </span>
         </div>
       </div>
 
       {/* Nav */}
-      <nav style={{ flex: 1, padding: '1rem 0.75rem', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+      <nav aria-label="Primary navigation" className="app-sidebar-nav sd-style-251d7ead">
         <SidebarSection label="Workspace">
           {agentNav.map((item) => (
             <SidebarLink key={item.to} {...item} />
@@ -94,63 +69,21 @@ export function Sidebar() {
       </nav>
 
       {/* User footer */}
-      <div style={{
-        padding: '0.85rem 1rem',
-        borderTop: '1px solid var(--border-subtle)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.5rem',
-      }}>
+      <div className="sd-style-6c564712">
         {user && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-            <div style={{
-              width: 30, height: 30, borderRadius: '50%',
-              background: 'var(--accent-light)',
-              border: '1px solid var(--accent-glow)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent)',
-              flexShrink: 0,
-            }}>
+          <div className="sd-style-0c88fe3a">
+            <div className="sd-style-75ca16db">
               {user.fullName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
             </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{
-                fontSize: '0.78rem', fontWeight: 600,
-                color: 'var(--text-primary)',
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>{user.fullName}</div>
-              <div style={{
-                fontSize: '0.68rem', color: 'var(--text-muted)',
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>{user.role}</div>
+            <div className="sd-style-3922d326">
+              <div className="sd-style-bab254ec">{user.fullName}</div>
+              <div className="sd-style-903a6ad7">{user.role}</div>
             </div>
           </div>
         )}
         <button
           onClick={handleLogout}
-          style={{
-            width: '100%',
-            padding: '6px 10px',
-            fontSize: '0.78rem',
-            fontFamily: 'inherit',
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: 'transparent',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-sm)',
-            color: 'var(--text-muted)',
-            transition: 'all var(--t-fast)',
-            textAlign: 'left',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = 'var(--status-escalated-color)'
-            e.currentTarget.style.color = 'var(--status-escalated-color)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = 'var(--border-subtle)'
-            e.currentTarget.style.color = 'var(--text-muted)'
-          }}
-        >
+         className="sd-style-109401f7 sidebar-signout">
           ↩ Sign out
         </button>
       </div>
@@ -160,16 +93,8 @@ export function Sidebar() {
 
 function SidebarSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div style={{ marginBottom: '1.25rem' }}>
-      <p style={{
-        fontSize: '0.65rem',
-        fontWeight: 700,
-        letterSpacing: '0.08em',
-        textTransform: 'uppercase',
-        color: 'var(--text-muted)',
-        padding: '0 6px',
-        marginBottom: '4px',
-      }}>{label}</p>
+    <div className="sd-style-3ffdc926">
+      <p className="sd-style-8146b744">{label}</p>
       {children}
     </div>
   )
@@ -177,38 +102,8 @@ function SidebarSection({ label, children }: { label: string; children: React.Re
 
 function SidebarLink({ to, icon, label }: NavItem) {
   return (
-    <NavLink
-      to={to}
-      style={({ isActive }) => ({
-        display: 'flex',
-        alignItems: 'center',
-        gap: '9px',
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-sm)',
-        fontSize: '0.85rem',
-        fontWeight: isActive ? 700 : 500,
-        color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-        background: isActive ? 'var(--bg-card-hover)' : 'transparent',
-        border: isActive ? '1px solid var(--border-subtle)' : '1px solid transparent',
-        transition: 'all var(--t-fast)',
-        textDecoration: 'none',
-      })}
-      onMouseEnter={(e) => {
-        const el = e.currentTarget
-        if (!el.classList.contains('active')) {
-          el.style.background = 'var(--bg-card)'
-          el.style.color = 'var(--text-primary)'
-        }
-      }}
-      onMouseLeave={(e) => {
-        const el = e.currentTarget
-        if (!el.classList.contains('active')) {
-          el.style.background = 'transparent'
-          el.style.color = 'var(--text-secondary)'
-        }
-      }}
-    >
-      <span style={{ fontSize: '1rem', flexShrink: 0 }}>{icon}</span>
+    <NavLink to={to} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+      <span className="sd-style-b9bc9bb7">{icon}</span>
       {label}
     </NavLink>
   )

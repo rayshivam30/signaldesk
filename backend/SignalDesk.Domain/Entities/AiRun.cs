@@ -14,6 +14,9 @@ public class AiRun : BaseEntity, ITenantScoped
     public Guid TicketId { get; set; }
     public Ticket? Ticket { get; set; }
 
+    /// <summary>Stable outbox correlation id used to deduplicate competing deliveries.</summary>
+    public string? EventId { get; set; }
+
     /// <summary>
     /// "Triage" = initial classification run; "DraftResponse" = reply drafting.
     /// </summary>

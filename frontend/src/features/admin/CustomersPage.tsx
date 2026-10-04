@@ -40,7 +40,7 @@ export function CustomersPage() {
 
   return (
     <AppLayout>
-      <div style={{ padding: '2rem', maxWidth: 1000, margin: '0 auto', width: '100%' }}>
+      <div className="sd-style-f3c110e1">
         <PageHeader
           title="Customers"
           subtitle={result ? `${result.pagination.totalCount} customers` : undefined}
@@ -52,7 +52,7 @@ export function CustomersPage() {
         />
 
         {/* Search */}
-        <div style={{ maxWidth: 360, marginBottom: '1.5rem' }}>
+        <div className="sd-style-bb5419dc">
           <Input id="customer-search" placeholder="Search by email…" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
         </div>
@@ -68,23 +68,18 @@ export function CustomersPage() {
         )}
 
         {!isLoading && !isError && customers.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          <div className="sd-style-99791112">
             {/* Header */}
-            <div style={{
-              display: 'grid', gridTemplateColumns: '1fr 200px 130px 120px',
-              gap: '0.75rem', padding: '8px 16px',
-              fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.05em',
-              textTransform: 'uppercase', color: 'var(--text-muted)',
-            }}>
+            <div className="sd-style-57986f67">
               <span>Customer</span><span>Company</span><span>Tier</span><span>Joined</span>
             </div>
 
             {customers.map((c) => <CustomerRow key={c.id} customer={c} />)}
 
             {totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '1.25rem' }}>
+              <div className="sd-style-90847e65">
                 <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Prev</Button>
-                <span style={{ display: 'flex', alignItems: 'center', fontSize: '0.84rem', color: 'var(--text-secondary)', padding: '0 0.75rem' }}>
+                <span className="sd-style-e26e9344">
                   {page} / {totalPages}
                 </span>
                 <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next →</Button>
@@ -105,27 +100,16 @@ export function CustomersPage() {
 }
 
 function CustomerRow({ customer }: { customer: CustomerDto }) {
-  const [hovered, setHovered] = useState(false)
   return (
     <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'grid', gridTemplateColumns: '1fr 200px 130px 120px',
-        gap: '0.75rem', alignItems: 'center', padding: '12px 16px',
-        borderRadius: 'var(--radius-md)',
-        background: hovered ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-        border: `1px solid ${hovered ? 'var(--border-default)' : 'var(--border-subtle)'}`,
-        transition: 'all var(--t-fast)',
-      }}
-    >
+      className="sd-style-6dce511a hover-card">
       <div>
-        <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>{customer.name}</div>
-        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>{customer.email}</div>
+        <div className="sd-style-99d68ab4">{customer.name}</div>
+        <div className="sd-style-844d7965">{customer.email}</div>
       </div>
-      <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{customer.company || '—'}</div>
+      <div className="sd-style-0fd05059">{customer.company || '—'}</div>
       <Badge label={customer.tier} color={TIER_COLORS[customer.tier] ?? 'var(--text-muted)'} />
-      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{formatDate(customer.createdAt)}</div>
+      <div className="sd-style-7bb342b1">{formatDate(customer.createdAt)}</div>
     </div>
   )
 }
@@ -141,14 +125,13 @@ function CreateCustomerForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }}
-      style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="sd-style-2c54f9d8">
+      {error && <p className="sd-style-e29953df">{error}</p>}
       <Input id="cust-name" label="Full Name" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} required />
       <Input id="cust-email" label="Email" type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} required />
       <Input id="cust-company" label="Company" value={form.company} onChange={e => setForm(p => ({ ...p, company: e.target.value }))} />
       <Select label="Customer Tier" value={form.tier} onChange={v => setForm(p => ({ ...p, tier: v }))} options={TIER_OPTIONS} />
-      <Button id="cust-submit" type="submit" loading={create.isPending} style={{ width: '100%' }}>Add Customer</Button>
+      <Button id="cust-submit" type="submit" loading={create.isPending} className="sd-style-0466783d">Add Customer</Button>
     </form>
   )
 }

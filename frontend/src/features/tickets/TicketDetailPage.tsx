@@ -17,17 +17,19 @@ import { formatDateTime, timeAgo, getApiError } from '@/utils/format'
 import { AiPanel } from './AiPanel'
 import { useAuthStore } from '@/stores/authStore'
 import { useTicketRealtime } from '@/hooks/useTicketRealtime'
+import { attachmentsApi } from '@/api/attachments'
 
 export function TicketDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuthStore()
-  useTicketRealtime(id)
+  const { connectionState, typingAgent, setTyping, onlineAgentCount } = useTicketRealtime(id)
 
   const [replyBody, setReplyBody] = useState('')
   const [msgType, setMsgType] = useState<MessageType>('AgentReply')
   const [msgError, setMsgError] = useState('')
+  const [conflictError, setConflictError] = useState(false)
 
   const [resolveOpen, setResolveOpen] = useState(false)
   const [escalateOpen, setEscalateOpen] = useState(false)
@@ -48,6 +50,15 @@ export function TicketDetailPage() {
 
   const ticket = ticketData?.data.data
   const messages = messagesData?.data.data ?? []
+  const attachmentsQuery = useQuery({
+    queryKey: ['ticket-attachments', id],
+    queryFn: () => attachmentsApi.list(id!),
+    enabled: !!id,
+  })
+
+  // Helper: detect 409 Conflict (concurrent edit by another agent)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
 
   const addMessage = useMutation({
     mutationFn: (data: { body: string; messageType: MessageType }) =>
@@ -55,15 +66,23 @@ export function TicketDetailPage() {
     onSuccess: () => {
       setReplyBody('')
       setMsgError('')
+      setConflictError(false)
       void qc.invalidateQueries({ queryKey: ['ticket-messages', id] })
       void qc.invalidateQueries({ queryKey: ['ticket', id] })
     },
-    onError: (err) => setMsgError(getApiError(err)),
+    onError: (err) => {
+      if (isConflict(err)) { setConflictError(true); return }
+      setMsgError(getApiError(err))
+    },
   })
 
   const startWork = useMutation({
     mutationFn: () => ticketsApi.start(id!),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ticket', id] }),
+    onSuccess: () => {
+      setConflictError(false)
+      void qc.invalidateQueries({ queryKey: ['ticket', id] })
+    },
+    onError: (err) => { if (isConflict(err)) setConflictError(true) },
   })
 
   if (isLoading) return <AppLayout><PageSpinner /></AppLayout>
@@ -77,44 +96,48 @@ export function TicketDetailPage() {
   const isAdmin = user?.role === 'OrganizationAdmin' || user?.role === 'SupportManager'
 
   return (
-    <AppLayout>
-      <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <AppLayout connectionState={connectionState} onlineAgentCount={onlineAgentCount}>
+      <div className="sd-style-16b72716">
         {/* Main Panel */}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div className="sd-style-e70369ad">
           {/* Header */}
-          <div style={{
-            padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid var(--border-subtle)',
-            background: 'var(--bg-surface)',
-            flexShrink: 0,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-              <button onClick={() => navigate('/tickets')}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: '1rem', padding: '2px' }}>
+          <div className="sd-style-345e4f7c">
+            <div className="sd-style-72666213">
+              <button onClick={() => navigate('/tickets')} className="sd-style-0abc4bc8">
                 ←
               </button>
-              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>#{ticket.ticketNumber}</span>
+              <span className="sd-style-774a48a2">#{ticket.ticketNumber}</span>
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
-            <h1 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>
+            <h1 className="sd-style-d1d8f02b">
               {ticket.subject}
             </h1>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+            <p className="sd-style-c767495b">
               {ticket.customerName} · {ticket.customerEmail} · {timeAgo(ticket.createdAt)}
             </p>
           </div>
 
+          {/* Conflict banner */}
+          {conflictError && (
+            <div
+              role="alert"
+             className="ticket-conflict-banner">
+              <span>⚠️ <strong>Conflict:</strong> Another agent updated this ticket. Your version is stale.</span>
+              <button
+                onClick={() => {
+                  setConflictError(false)
+                  void qc.invalidateQueries({ queryKey: ['ticket', id] })
+                  void qc.invalidateQueries({ queryKey: ['ticket-messages', id] })
+                }}
+               className="ticket-conflict-reload">
+                Reload ticket
+              </button>
+            </div>
+          )}
+
           {/* Action bar */}
-          <div style={{
-            display: 'flex',
-            gap: '0.5rem',
-            padding: '0.75rem 1.5rem',
-            borderBottom: '1px solid var(--border-subtle)',
-            background: 'var(--bg-surface)',
-            flexWrap: 'wrap',
-            flexShrink: 0,
-          }}>
+          <div className="sd-style-4cecbfe9">
             {canStart && (
               <Button id="btn-start" size="sm" variant="secondary" loading={startWork.isPending}
                 onClick={() => startWork.mutate()}>
@@ -144,7 +167,7 @@ export function TicketDetailPage() {
           </div>
 
           {/* Conversation */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="sd-style-711b9b42">
             {/* Original description */}
             <MessageBubble
               type="CustomerMessage"
@@ -163,45 +186,36 @@ export function TicketDetailPage() {
                 timestamp={msg.createdAt}
               />
             ))}
+            <AttachmentsPanel ticketId={ticket.id} files={attachmentsQuery.data?.data ?? []}
+              loading={attachmentsQuery.isLoading} onUploaded={() => { void qc.invalidateQueries({ queryKey: ['ticket-attachments', id] }) }} />
           </div>
 
           {/* Reply composer */}
           {canReply && (
-            <div style={{
-              padding: '1rem 1.5rem',
-              borderTop: '1px solid var(--border-subtle)',
-              background: 'var(--bg-surface)',
-              flexShrink: 0,
-            }}>
-              <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.6rem' }}>
+            <div className="sd-style-3a26224d">
+              <div className="sd-style-1e9ecf14">
                 {[
                   { v: 'AgentReply' as MessageType, label: '💬 Reply to Customer' },
                   { v: 'InternalNote' as MessageType, label: '🔒 Internal Note' },
                 ].map(({ v, label }) => (
-                  <button key={v} onClick={() => setMsgType(v)}
-                    style={{
-                      padding: '4px 12px', fontSize: '0.78rem', fontFamily: 'inherit', fontWeight: 600,
-                      cursor: 'pointer', borderRadius: 'var(--radius-full)',
-                      background: msgType === v ? 'var(--accent-light)' : 'transparent',
-                      border: `1px solid ${msgType === v ? 'var(--accent)' : 'var(--border-subtle)'}`,
-                      color: msgType === v ? 'var(--accent)' : 'var(--text-muted)',
-                      transition: 'all var(--t-fast)',
-                    }}>
+                  <button key={v} onClick={() => setMsgType(v)} aria-pressed={msgType === v}
+                    className={`sd-style-7f29acb9 message-mode${msgType === v ? ' active' : ''}`}>
                     {label}
                   </button>
                 ))}
               </div>
 
-              {msgError && <p style={{ fontSize: '0.78rem', color: '#f87171', marginBottom: '0.5rem' }}>{msgError}</p>}
+              {msgError && <p className="sd-style-9829e994">{msgError}</p>}
 
               <TextArea
                 id="reply-body"
                 value={replyBody}
-                onChange={(e) => setReplyBody(e.target.value)}
+                onChange={(e) => { setReplyBody(e.target.value); setTyping(Boolean(e.target.value.trim())) }}
                 placeholder={msgType === 'AgentReply' ? 'Type your reply to the customer…' : 'Add an internal note (not visible to customer)…'}
                 rows={3}
               />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.6rem' }}>
+              {typingAgent && <p className="ticket-typing-indicator" aria-live="polite">{typingAgent} is typing…</p>}
+              <div className="sd-style-879cf094">
                 <Button id="send-reply"
                   loading={addMessage.isPending}
                   disabled={!replyBody.trim()}
@@ -219,17 +233,71 @@ export function TicketDetailPage() {
 
       {/* Modals */}
       <ResolveModal open={resolveOpen} onClose={() => setResolveOpen(false)} ticketId={id!}
-        onSuccess={() => { setResolveOpen(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }} />
+        onSuccess={() => { setResolveOpen(false); setConflictError(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }}
+        onConflict={() => { setResolveOpen(false); setConflictError(true) }} />
 
       <EscalateModal open={escalateOpen} onClose={() => setEscalateOpen(false)} ticketId={id!}
-        onSuccess={() => { setEscalateOpen(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }} />
+        onSuccess={() => { setEscalateOpen(false); setConflictError(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }}
+        onConflict={() => { setEscalateOpen(false); setConflictError(true) }} />
 
       <ReopenModal open={reopenOpen} onClose={() => setReopenOpen(false)} ticketId={id!}
-        onSuccess={() => { setReopenOpen(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }} />
+        onSuccess={() => { setReopenOpen(false); setConflictError(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }}
+        onConflict={() => { setReopenOpen(false); setConflictError(true) }} />
 
       <AssignModal open={assignOpen} onClose={() => setAssignOpen(false)} ticketId={id!}
-        onSuccess={() => { setAssignOpen(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }} />
+        onSuccess={() => { setAssignOpen(false); setConflictError(false); void qc.invalidateQueries({ queryKey: ['ticket', id] }) }}
+        onConflict={() => { setAssignOpen(false); setConflictError(true) }} />
     </AppLayout>
+  )
+}
+
+function AttachmentsPanel({ ticketId, files, loading, onUploaded }: {
+  ticketId: string
+  files: Array<{ id: string; fileName: string; sizeBytes: number }>
+  loading: boolean
+  onUploaded: () => void
+}) {
+  const [error, setError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  async function upload(file?: File) {
+    if (!file) return
+    setError('')
+    setUploading(true)
+    try { await attachmentsApi.upload(ticketId, file); onUploaded() }
+    catch (err) { setError(getApiError(err)) }
+    finally { setUploading(false) }
+  }
+  async function download(id: string, fileName: string) {
+    setError('')
+    try {
+      const response = await attachmentsApi.download(ticketId, id)
+      const url = URL.createObjectURL(response.data)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = fileName
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (err) { setError(getApiError(err)) }
+  }
+  return (
+    <section aria-labelledby="attachments-heading" className="ticket-attachments">
+      <div className="ticket-attachments-header">
+        <h2 id="attachments-heading">Attachments</h2>
+        <label className="attachment-upload">
+          {uploading ? 'Uploading…' : 'Add file'}
+          <input type="file" aria-label="Upload attachment" accept=".pdf,.png,.jpg,.jpeg,.txt" disabled={uploading}
+            onChange={event => { void upload(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
+        </label>
+      </div>
+      {error && <p role="alert" className="attachment-error">{error}</p>}
+      {loading && <p className="attachment-muted">Loading attachments…</p>}
+      {!loading && files.length === 0 && <p className="attachment-muted">No files attached yet.</p>}
+      {files.length > 0 && <ul className="attachment-list">{files.map(file => (
+        <li key={file.id}><span>{file.fileName} <small>{Math.max(1, Math.ceil(file.sizeBytes / 1024))} KB</small></span>
+          <button type="button" onClick={() => { void download(file.id, file.fileName) }}>Download</button></li>
+      ))}</ul>}
+      <p className="attachment-muted">PDF, PNG, JPEG, or text · up to 10 MiB</p>
+    </section>
   )
 }
 
@@ -248,41 +316,17 @@ function MessageBubble({ type, senderName, body, timestamp, isFirst }: MsgProps)
   const isAgent = type === 'AgentReply'
 
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '6px',
-      animation: 'fadeIn 0.2s ease both',
-      paddingLeft: isAgent ? '2rem' : 0,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+    <div className={`sd-style-b6a095aa message-row${isAgent ? ' agent' : ''}`}>
+      <div className="sd-style-015a5e7f">
         <Avatar name={senderName} size={26} />
-        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{senderName}</span>
-        {isFirst && <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>Original request</span>}
+        <span className="sd-style-d62f6019">{senderName}</span>
+        {isFirst && <span className="sd-style-e778be56">Original request</span>}
         {isInternal && (
-          <span style={{
-            fontSize: '0.68rem', fontWeight: 700, padding: '1px 7px',
-            borderRadius: 'var(--radius-full)',
-            background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.25)',
-            color: '#fbbf24',
-          }}>🔒 Internal</span>
+          <span className="sd-style-09d595d7">🔒 Internal</span>
         )}
-        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>{formatDateTime(timestamp)}</span>
+        <span className="sd-style-5e9b512e">{formatDateTime(timestamp)}</span>
       </div>
-      <div style={{
-        padding: '12px 14px',
-        borderRadius: 'var(--radius-md)',
-        background: isInternal
-          ? 'rgba(251,191,36,0.05)'
-          : isAgent
-            ? 'var(--accent-light)'
-            : 'var(--bg-card)',
-        border: `1px solid ${isInternal ? 'rgba(251,191,36,0.15)' : isAgent ? 'var(--accent-glow)' : 'var(--border-subtle)'}`,
-        fontSize: '0.875rem',
-        color: 'var(--text-primary)',
-        lineHeight: 1.7,
-        whiteSpace: 'pre-wrap',
-      }}>
+      <div className={`sd-style-65c693c3 message-content${isInternal ? ' internal' : isAgent ? ' agent' : ' customer'}`}>
         {body}
       </div>
     </div>
@@ -293,17 +337,7 @@ function MessageBubble({ type, senderName, body, timestamp, isFirst }: MsgProps)
 
 function TicketSidebar({ ticket }: { ticket: TicketDto }) {
   return (
-    <div style={{
-      width: 320,
-      minWidth: 320,
-      borderLeft: '1px solid var(--border-subtle)',
-      background: 'var(--bg-surface)',
-      overflowY: 'auto',
-      padding: '1.25rem',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '1.25rem',
-    }}>
+    <div className="sd-style-843617bb">
       {/* Details */}
       <Section title="Details">
         <DetailRow label="Customer" value={ticket.customerName} />
@@ -335,11 +369,8 @@ function TicketSidebar({ ticket }: { ticket: TicketDto }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p style={{
-        fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em',
-        textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '0.6rem',
-      }}>{title}</p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <p className="sd-style-47c6283f">{title}</p>
+      <div className="sd-style-14b4b58a">
         {children}
       </div>
     </div>
@@ -348,9 +379,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.8rem' }}>
-      <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>{label}</span>
-      <span style={{ color: 'var(--text-secondary)', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+    <div className="sd-style-51dc5bea">
+      <span className="sd-style-5cf8da51">{label}</span>
+      <span className="sd-style-ea580ce1">{value}</span>
     </div>
   )
 }
@@ -363,12 +394,12 @@ function SlaRow({ label, deadline, met }: { label: string; deadline: string; met
   }, [])
   const dl = new Date(deadline).getTime()
   const breached = !met && now !== 0 && dl < now
-  const color = met ? 'var(--status-resolved-color)' : breached ? 'var(--status-escalated-color)' : 'var(--status-waiting-color)'
+  const slaState = met ? 'met' : breached ? 'breached' : 'pending'
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.8rem' }}>
-      <span style={{ color: 'var(--text-muted)' }}>{label}</span>
-      <span style={{ color, fontWeight: 600 }}>
+    <div className="sd-style-51dc5bea">
+      <span className="sd-style-5872de20">{label}</span>
+      <span data-sla-state={slaState} className="sd-style-eed0f8fb sla-status">
         {met ? '✓ Met' : breached ? '✗ Breached' : timeAgo(deadline)}
       </span>
     </div>
@@ -377,15 +408,18 @@ function SlaRow({ label, deadline, met }: { label: string; deadline: string; met
 
 // ── Action Modals ─────────────────────────────────────────────────────────────
 
-function ResolveModal({ open, onClose, ticketId, onSuccess }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void }) {
+function ResolveModal({ open, onClose, ticketId, onSuccess, onConflict }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void; onConflict: () => void }) {
   const [category, setCategory] = useState('')
   const [notes, setNotes]       = useState('')
   const [error, setError]       = useState('')
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
+
   const resolve = useMutation({
     mutationFn: () => ticketsApi.resolve(ticketId, { resolutionCategory: category, resolutionNotes: notes }),
     onSuccess,
-    onError: (err) => setError(getApiError(err)),
+    onError: (err) => { if (isConflict(err)) { onConflict(); return } setError(getApiError(err)) },
   })
 
   return (
@@ -394,8 +428,8 @@ function ResolveModal({ open, onClose, ticketId, onSuccess }: { open: boolean; o
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button variant="outline" size="sm" loading={resolve.isPending} onClick={() => resolve.mutate()}>Resolve</Button>
       </>}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+      <div className="sd-style-2c54f9d8">
+        {error && <p className="sd-style-e29953df">{error}</p>}
         <Input id="resolve-category" label="Resolution Category" value={category}
           onChange={e => setCategory(e.target.value)} placeholder="e.g. Bug Fixed, User Error, Escalated" required />
         <TextArea id="resolve-notes" label="Resolution Notes" value={notes}
@@ -405,14 +439,17 @@ function ResolveModal({ open, onClose, ticketId, onSuccess }: { open: boolean; o
   )
 }
 
-function EscalateModal({ open, onClose, ticketId, onSuccess }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void }) {
+function EscalateModal({ open, onClose, ticketId, onSuccess, onConflict }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void; onConflict: () => void }) {
   const [reason, setReason] = useState('')
   const [error, setError]   = useState('')
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
 
   const escalate = useMutation({
     mutationFn: () => ticketsApi.escalate(ticketId, { reason }),
     onSuccess,
-    onError: (err) => setError(getApiError(err)),
+    onError: (err) => { if (isConflict(err)) { onConflict(); return } setError(getApiError(err)) },
   })
 
   return (
@@ -421,8 +458,8 @@ function EscalateModal({ open, onClose, ticketId, onSuccess }: { open: boolean; 
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button variant="danger" size="sm" loading={escalate.isPending} onClick={() => escalate.mutate()}>Escalate</Button>
       </>}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+      <div className="sd-style-2c54f9d8">
+        {error && <p className="sd-style-e29953df">{error}</p>}
         <TextArea id="escalate-reason" label="Reason for Escalation" value={reason}
           onChange={e => setReason(e.target.value)} placeholder="Describe why this needs escalation…" rows={4} />
       </div>
@@ -430,14 +467,17 @@ function EscalateModal({ open, onClose, ticketId, onSuccess }: { open: boolean; 
   )
 }
 
-function ReopenModal({ open, onClose, ticketId, onSuccess }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void }) {
+function ReopenModal({ open, onClose, ticketId, onSuccess, onConflict }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void; onConflict: () => void }) {
   const [reason, setReason] = useState('')
   const [error, setError]   = useState('')
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
 
   const reopen = useMutation({
     mutationFn: () => ticketsApi.reopen(ticketId, { reason }),
     onSuccess,
-    onError: (err) => setError(getApiError(err)),
+    onError: (err) => { if (isConflict(err)) { onConflict(); return } setError(getApiError(err)) },
   })
 
   return (
@@ -446,8 +486,8 @@ function ReopenModal({ open, onClose, ticketId, onSuccess }: { open: boolean; on
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" loading={reopen.isPending} onClick={() => reopen.mutate()}>Reopen</Button>
       </>}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+      <div className="sd-style-2c54f9d8">
+        {error && <p className="sd-style-e29953df">{error}</p>}
         <TextArea id="reopen-reason" label="Reason for Reopening" value={reason}
           onChange={e => setReason(e.target.value)} placeholder="Why is the customer reopening this ticket?" rows={3} />
       </div>
@@ -455,7 +495,7 @@ function ReopenModal({ open, onClose, ticketId, onSuccess }: { open: boolean; on
   )
 }
 
-function AssignModal({ open, onClose, ticketId, onSuccess }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void }) {
+function AssignModal({ open, onClose, ticketId, onSuccess, onConflict }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void; onConflict: () => void }) {
   const [teamId, setTeamId]   = useState('')
   const [agentId, setAgentId] = useState('')
   const [error, setError]     = useState('')
@@ -468,13 +508,16 @@ function AssignModal({ open, onClose, ticketId, onSuccess }: { open: boolean; on
     .filter(u => u.status === 'Active' && u.role === 'SupportAgent')
     .map(u => ({ value: u.id, label: `${u.fullName} (${u.role})` }))
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
+
   const assign = useMutation({
     mutationFn: () => ticketsApi.assign(ticketId, {
       teamId: teamId || null,
       agentId: agentId || null,
     }),
     onSuccess,
-    onError: (err) => setError(getApiError(err)),
+    onError: (err) => { if (isConflict(err)) { onConflict(); return } setError(getApiError(err)) },
   })
 
   return (
@@ -483,13 +526,13 @@ function AssignModal({ open, onClose, ticketId, onSuccess }: { open: boolean; on
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" loading={assign.isPending} disabled={assign.isPending || usersLoading || (!agentId && !teamId)} onClick={() => assign.mutate()}>Assign</Button>
       </>}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}
+      <div className="sd-style-2c54f9d8">
+        {error && <p className="sd-style-e29953df">{error}</p>}
         <Select label="Assign to Agent" value={agentId} onChange={setAgentId}
           options={agentOptions} placeholder="— No agent —" />
         <Select label="Assign to Team" value={teamId} onChange={setTeamId}
           options={teamOptions} placeholder="— No team —" />
-        <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+        <p className="sd-style-bd69e921">
           You can assign an agent, a team, or both.
         </p>
       </div>

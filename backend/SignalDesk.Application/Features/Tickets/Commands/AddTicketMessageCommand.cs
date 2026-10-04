@@ -1,6 +1,8 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text;
 using SignalDesk.Application.Common.Exceptions;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Application.Features.Tickets.DTOs;
@@ -18,7 +20,8 @@ public record AddTicketMessageCommand(
     string SenderType,
     MessageType MessageType,
     bool IsCustomerVisible,
-    string Body
+    string Body,
+    string? IdempotencyKey = null
 ) : IRequest<TicketMessageDto>;
 
 // ---------------------
@@ -32,6 +35,7 @@ public class AddTicketMessageCommandValidator : AbstractValidator<AddTicketMessa
         RuleFor(x => x.Body).NotEmpty().MaximumLength(10000).WithMessage("Message body is required and must be under 10,000 characters.");
         RuleFor(x => x.MessageType).IsInEnum().WithMessage("Invalid message type.");
         RuleFor(x => x.SenderType).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.IdempotencyKey).MaximumLength(200).When(x => x.IdempotencyKey is not null);
     }
 }
 
@@ -49,6 +53,20 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
 
     public async Task<TicketMessageDto> Handle(AddTicketMessageCommand request, CancellationToken cancellationToken)
     {
+        var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{request.TicketId:N}\n{request.SenderType}\n{request.MessageType}\n{request.IsCustomerVisible}\n{request.Body.Trim()}")));
+        if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
+        {
+            var existing = await _db.TicketMessages.FirstOrDefaultAsync(message =>
+                message.TicketId == request.TicketId && message.IdempotencyKey == request.IdempotencyKey, cancellationToken);
+            if (existing is not null)
+            {
+                if (existing.IdempotencyRequestHash != requestHash)
+                    throw new ConflictException("This Idempotency-Key was already used with a different message request.");
+                return ToDto(existing);
+            }
+        }
+
         var ticket = await _db.Tickets
             .FirstOrDefaultAsync(t => t.Id == request.TicketId, cancellationToken);
 
@@ -66,7 +84,9 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
             SenderType = request.SenderType,
             MessageType = request.MessageType,
             IsCustomerVisible = request.IsCustomerVisible,
-            Body = request.Body
+            Body = request.Body,
+            IdempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey,
+            IdempotencyRequestHash = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : requestHash
         };
 
         _db.TicketMessages.Add(message);
@@ -125,7 +145,10 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
 
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new TicketMessageDto(
+        return ToDto(message);
+    }
+
+    private static TicketMessageDto ToDto(TicketMessage message) => new(
             message.Id,
             message.TicketId,
             message.SenderUserId,
@@ -135,5 +158,4 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
             message.Body,
             message.CreatedAt
         );
-    }
 }

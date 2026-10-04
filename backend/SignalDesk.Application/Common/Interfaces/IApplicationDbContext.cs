@@ -19,6 +19,9 @@ public interface IApplicationDbContext
     DbSet<UserNotification> Notifications { get; }
     DbSet<OutboxMessage> OutboxMessages { get; }
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<TicketAttachment> TicketAttachments { get; }
+    DbSet<AccountActionToken> AccountActionTokens { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -2,7 +2,7 @@ import { initials } from '@/utils/format'
 
 interface AvatarProps {
   name: string
-  size?: number
+  size?: 26 | 32
   color?: string
 }
 
@@ -19,27 +19,12 @@ function colorForName(name: string): string {
 
 export function Avatar({ name, size = 32, color }: AvatarProps) {
   const bg = color ?? colorForName(name)
+  const tone = Math.max(0, COLORS.indexOf(bg))
   return (
     <span
       aria-label={name}
       title={name}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: size,
-        height: size,
-        borderRadius: '50%',
-        background: `${bg}28`,
-        border: `2px solid ${bg}50`,
-        color: bg,
-        fontSize: size * 0.38,
-        fontWeight: 700,
-        flexShrink: 0,
-        letterSpacing: '0.02em',
-        userSelect: 'none',
-      }}
-    >
+     className={`sd-style-94f6eccc avatar avatar-${size} avatar-tone-${tone}`}>
       {initials(name)}
     </span>
   )

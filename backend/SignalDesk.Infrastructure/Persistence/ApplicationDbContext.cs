@@ -35,6 +35,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<UserNotification> Notifications => Set<UserNotification>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
+    public DbSet<AccountActionToken> AccountActionTokens => Set<AccountActionToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -135,9 +138,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         var changes = ChangeTracker.Entries()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
-        if (changes.Any(entry => entry.State != EntityState.Added ||
-                                 entry.Entity is not TicketEvent and not OutboxMessage and not UserNotification))
-            throw new InvalidOperationException("The SLA worker may only append ticket events, notifications, and outbox messages.");
+        if (changes.Any(entry => entry.Entity is not TicketEvent and not OutboxMessage and not UserNotification &&
+                                 !(entry.Entity is Ticket && entry.State == EntityState.Modified)))
+            throw new InvalidOperationException("Background workers may only update ticket state or append ticket events, notifications, and outbox messages.");
         if (changes.Any(entry => entry.Entity is ITenantScoped scoped && scoped.OrganizationId == Guid.Empty))
             throw new InvalidOperationException("SLA worker records must include an organization ID.");
 

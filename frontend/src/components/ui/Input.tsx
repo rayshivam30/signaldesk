@@ -1,18 +1,20 @@
+import { useId } from 'react'
 import type { InputHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'style'> {
   label?: string
   error?: string
   hint?: string
 }
 
-interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'style'> {
   label?: string
   error?: string
   rows?: number
 }
 
 interface SelectProps {
+  id?: string
   label?: string
   error?: string
   value: string
@@ -21,101 +23,58 @@ interface SelectProps {
   placeholder?: string
 }
 
-const fieldBase: object = {
-  width: '100%',
-  padding: '9px 13px',
-  fontSize: '0.875rem',
-  fontFamily: 'inherit',
-  background: 'rgba(255,255,255,0.04)',
-  border: '1px solid var(--border-default)',
-  borderRadius: 'var(--radius-sm)',
-  color: 'var(--text-primary)',
-  outline: 'none',
-  transition: 'border-color var(--t-fast), box-shadow var(--t-fast)',
-}
-
-const labelStyle: object = {
-  display: 'block',
-  fontSize: '0.8rem',
-  fontWeight: 600,
-  color: 'var(--text-secondary)',
-  marginBottom: '5px',
-  letterSpacing: '0.02em',
-}
-
-export function Input({ label, error, hint, style, ...rest }: InputProps) {
+export function Input({ label, error, hint, className, ...rest }: InputProps) {
+  const generatedId = useId()
+  const id = rest.id ?? generatedId
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-      {label && <label style={labelStyle}>{label}</label>}
+    <div className="sd-style-28e216c7">
+      {label && <label htmlFor={id} className="field-label">{label}</label>}
       <input
-        style={{
-          ...fieldBase,
-          borderColor: error ? 'var(--status-escalated-color)' : undefined,
-          ...style,
-        }}
-        onFocus={(e) => {
-          e.currentTarget.style.borderColor = 'var(--border-focus)'
-          e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-light)'
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.borderColor = error ? 'var(--status-escalated-color)' : 'var(--border-default)'
-          e.currentTarget.style.boxShadow = 'none'
-        }}
+        id={id}
+        className={`field-control${error ? ' has-error' : ''}${className ? ` ${className}` : ''}`}
         {...rest}
       />
-      {error && <span style={{ fontSize: '0.76rem', color: 'var(--status-escalated-color)' }}>{error}</span>}
-      {hint && !error && <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{hint}</span>}
+      {error && <span className="sd-style-97ae2336">{error}</span>}
+      {hint && !error && <span className="sd-style-bd69e921">{hint}</span>}
     </div>
   )
 }
 
-export function TextArea({ label, error, rows = 4, style, ...rest }: TextAreaProps) {
+export function TextArea({ label, error, rows = 4, className, ...rest }: TextAreaProps) {
+  const generatedId = useId()
+  const id = rest.id ?? generatedId
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-      {label && <label style={labelStyle}>{label}</label>}
+    <div className="sd-style-28e216c7">
+      {label && <label htmlFor={id} className="field-label">{label}</label>}
       <textarea
+        id={id}
         rows={rows}
-        style={{
-          ...fieldBase,
-          resize: 'vertical',
-          borderColor: error ? 'var(--status-escalated-color)' : undefined,
-          lineHeight: 1.6,
-          ...style,
-        }}
-        onFocus={(e) => {
-          e.currentTarget.style.borderColor = 'var(--border-focus)'
-          e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-light)'
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.borderColor = error ? 'var(--status-escalated-color)' : 'var(--border-default)'
-          e.currentTarget.style.boxShadow = 'none'
-        }}
+        className={`sd-style-f2d78efb field-control${error ? ' has-error' : ''}${className ? ` ${className}` : ''}`}
         {...rest}
       />
-      {error && <span style={{ fontSize: '0.76rem', color: 'var(--status-escalated-color)' }}>{error}</span>}
+      {error && <span className="sd-style-97ae2336">{error}</span>}
     </div>
   )
 }
 
-export function Select({ label, error, value, onChange, options, placeholder }: SelectProps) {
+export function Select({ id, label, error, value, onChange, options, placeholder }: SelectProps) {
+  const generatedId = useId()
+  const selectId = id ?? generatedId
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-      {label && <label style={labelStyle}>{label}</label>}
+    <div className="sd-style-28e216c7">
+      {label && <label htmlFor={selectId} className="field-label">{label}</label>}
       <select
+        id={selectId}
+        aria-label={label ? undefined : 'Select filter'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        style={{
-          ...fieldBase,
-          cursor: 'pointer',
-          borderColor: error ? 'var(--status-escalated-color)' : undefined,
-        }}
-      >
+       className={`sd-style-3b6a3a65 field-control${error ? ' has-error' : ''}`}>
         {placeholder && <option value="">{placeholder}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
-      {error && <span style={{ fontSize: '0.76rem', color: 'var(--status-escalated-color)' }}>{error}</span>}
+      {error && <span className="sd-style-97ae2336">{error}</span>}
     </div>
   )
 }

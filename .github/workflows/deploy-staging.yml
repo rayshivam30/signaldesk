@@ -1,0 +1,103 @@
+name: Deploy SignalDesk staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      resource_group:
+        description: Azure resource group for staging
+        required: true
+        type: string
+      location:
+        description: Azure region
+        required: true
+        default: centralindia
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  deploy:
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Apply database migrations
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          Authentication__Jwt__SigningKey: ${{ secrets.STAGING_JWT_SIGNING_KEY }}
+          ConnectionStrings__Postgres: ${{ secrets.STAGING_POSTGRES_CONNECTION }}
+          ConnectionStrings__Redis: ${{ secrets.STAGING_REDIS_CONNECTION }}
+          RabbitMQ__Host: ${{ secrets.STAGING_RABBITMQ_HOST }}
+          RabbitMQ__Port: ${{ secrets.STAGING_RABBITMQ_PORT }}
+          RabbitMQ__Username: ${{ secrets.STAGING_RABBITMQ_USERNAME }}
+          RabbitMQ__Password: ${{ secrets.STAGING_RABBITMQ_PASSWORD }}
+          OpenSearch__Url: ${{ secrets.STAGING_OPENSEARCH_URL }}
+        run: |
+          dotnet tool restore
+          dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
+
+      - name: Build and publish commit images
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "API_IMAGE=$image:${GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "FRONTEND_IMAGE=$image-frontend:${GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          docker build --file backend/Dockerfile --tag "$image:${GITHUB_SHA}" .
+          docker build --file frontend/Dockerfile --tag "$image-frontend:${GITHUB_SHA}" frontend
+          docker push "$image:${GITHUB_SHA}"
+          docker push "$image-frontend:${GITHUB_SHA}"
+
+      - name: Create resource group and deploy Bicep
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+          LOCATION: ${{ inputs.location }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_PASSWORD: ${{ secrets.STAGING_GHCR_READ_TOKEN }}
+          POSTGRES_CONNECTION: ${{ secrets.STAGING_POSTGRES_CONNECTION }}
+          REDIS_CONNECTION: ${{ secrets.STAGING_REDIS_CONNECTION }}
+          RABBIT_HOST: ${{ secrets.STAGING_RABBITMQ_HOST }}
+          RABBIT_PORT: ${{ secrets.STAGING_RABBITMQ_PORT }}
+          RABBIT_USERNAME: ${{ secrets.STAGING_RABBITMQ_USERNAME }}
+          RABBIT_PASSWORD: ${{ secrets.STAGING_RABBITMQ_PASSWORD }}
+          OPENSEARCH_URL: ${{ secrets.STAGING_OPENSEARCH_URL }}
+          JWT_SIGNING_KEY: ${{ secrets.STAGING_JWT_SIGNING_KEY }}
+          SMTP_HOST: ${{ secrets.STAGING_SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.STAGING_SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.STAGING_SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.STAGING_SMTP_PASSWORD }}
+          SMTP_FROM_ADDRESS: ${{ secrets.STAGING_SMTP_FROM_ADDRESS }}
+          INBOUND_EMAIL_SECRET: ${{ secrets.STAGING_INBOUND_EMAIL_SHARED_SECRET }}
+        run: |
+          az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+          deployment=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infrastructure/azure/staging.bicep \
+            --parameters location="$LOCATION" apiImage="$API_IMAGE" frontendImage="$FRONTEND_IMAGE" \
+              ghcrUsername="$GHCR_USER" ghcrPassword="$GHCR_PASSWORD" \
+              postgresConnection="$POSTGRES_CONNECTION" redisConnection="$REDIS_CONNECTION" \
+              rabbitHost="$RABBIT_HOST" rabbitPort="${RABBIT_PORT:-5672}" rabbitUsername="$RABBIT_USERNAME" rabbitPassword="$RABBIT_PASSWORD" \
+              openSearchUrl="$OPENSEARCH_URL" jwtSigningKey="$JWT_SIGNING_KEY" \
+              smtpHost="$SMTP_HOST" smtpPort="${SMTP_PORT:-587}" smtpUsername="$SMTP_USERNAME" smtpPassword="$SMTP_PASSWORD" \
+              smtpFromAddress="$SMTP_FROM_ADDRESS" inboundEmailSharedSecret="$INBOUND_EMAIL_SECRET" \
+            --query properties.outputs --output json)
+          frontend_url=$(echo "$deployment" | jq -r '.frontendUrl.value')
+          az containerapp update --name signaldesk-api --resource-group "$RESOURCE_GROUP" \
+            --set-env-vars "Cors__AllowedOrigins__0=$frontend_url" "Email__Smtp__PublicWebUrl=$frontend_url" --output none
+          echo "Staging URL: $frontend_url" >> "$GITHUB_STEP_SUMMARY"

@@ -25,50 +25,28 @@ export function AiPanel({ ticketId }: AiPanelProps) {
     try { parsed = JSON.parse(latest.parsedOutputJson) as AiParsedOutput } catch { /* empty */ }
   }
 
-  const sentimentColor = {
-    Positive: 'var(--status-resolved-color)',
-    Neutral:  'var(--text-muted)',
-    Negative: 'var(--status-escalated-color)',
-    Frustrated: '#f87171',
-    Urgent: 'var(--status-escalated-color)',
-  }[parsed.detectedSentiment ?? ''] ?? 'var(--text-secondary)'
-
   return (
-    <div style={{
-      background: 'linear-gradient(135deg, rgba(124,58,237,0.06) 0%, rgba(34,211,238,0.04) 100%)',
-      border: '1px solid rgba(124,58,237,0.2)',
-      borderRadius: 'var(--radius-md)',
-      overflow: 'hidden',
-    }}>
+    <div className="sd-style-6f561527">
       {/* Header */}
       <button
         onClick={() => setExpanded(e => !e)}
-        style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '10px 13px',
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          color: 'var(--text-primary)',
-        }}
-      >
-        <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)' }}>
+        aria-expanded={expanded}
+        aria-controls={`ai-content-${ticketId}`}
+       className="sd-style-bc083378">
+        <span className="sd-style-45f83633">
           🤖 AI Analysis
         </span>
-        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform var(--t-fast)' }}>▼</span>
+        <span className={`sd-style-bf316190 ai-chevron${expanded ? ' expanded' : ''}`}>▼</span>
       </button>
 
       {expanded && (
-        <div style={{ padding: '0 13px 13px', display: 'flex', flexDirection: 'column', gap: '10px', animation: 'fadeIn 0.2s ease both' }}>
+        <div id={`ai-content-${ticketId}`} className="sd-style-12dc420a">
           {isLoading && (
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>Loading AI analysis…</p>
+            <p className="sd-style-d5e19ef3">Loading AI analysis…</p>
           )}
 
           {!isLoading && runs.length === 0 && (
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+            <p className="sd-style-3e117f83">
               No AI analysis yet. Analysis runs asynchronously after ticket creation.
             </p>
           )}
@@ -76,17 +54,11 @@ export function AiPanel({ ticketId }: AiPanelProps) {
           {!isLoading && latest && (
             <>
               {/* Status pill */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <span style={{
-                  fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px',
-                  borderRadius: 'var(--radius-full)',
-                  background: latest.status === 'Completed' ? 'rgba(52,211,153,0.1)' : 'rgba(248,113,113,0.1)',
-                  border: `1px solid ${latest.status === 'Completed' ? 'rgba(52,211,153,0.3)' : 'rgba(248,113,113,0.3)'}`,
-                  color: latest.status === 'Completed' ? '#34d399' : '#f87171',
-                }}>
+              <div className="sd-style-b3e343ff">
+                <span data-ai-status={latest.status === 'Completed' ? 'completed' : 'failed'} className="sd-style-216b314f ai-status">
                   {latest.status}
                 </span>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{latest.modelName} · {latest.latencyMs}ms · {latest.tokenUsageTotal} tokens</span>
+                <span className="sd-style-78985aba">{latest.modelName} · {latest.latencyMs}ms · {latest.tokenUsageTotal} tokens</span>
               </div>
 
               {/* Category */}
@@ -97,28 +69,21 @@ export function AiPanel({ ticketId }: AiPanelProps) {
               {/* Sentiment */}
               {parsed.detectedSentiment && (
                 <div>
-                  <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>Sentiment</p>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: sentimentColor }}>{parsed.detectedSentiment}</span>
+                  <p className="sd-style-4a680420">Sentiment</p>
+                  <span data-sentiment={parsed.detectedSentiment} className="sd-style-4de8339b sentiment-label">{parsed.detectedSentiment}</span>
                 </div>
               )}
 
               {/* Urgency */}
               {parsed.urgencyScore !== undefined && (
                 <div>
-                  <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                  <p className="sd-style-ae78c966">
                     Urgency Score — {Math.round(parsed.urgencyScore * 100)}%
                   </p>
-                  <div style={{ height: 4, borderRadius: 'var(--radius-full)', background: 'rgba(255,255,255,0.08)' }}>
-                    <div style={{
-                      height: '100%', borderRadius: 'var(--radius-full)',
-                      width: `${Math.round(parsed.urgencyScore * 100)}%`,
-                      background: parsed.urgencyScore > 0.7
-                        ? 'var(--status-escalated-color)'
-                        : parsed.urgencyScore > 0.4
-                          ? 'var(--status-waiting-color)'
-                          : 'var(--status-resolved-color)',
-                      transition: 'width 0.5s ease',
-                    }} />
+                  <div className="sd-style-402e3d0c">
+                    <progress aria-label="AI urgency score" max={100} value={Math.round(parsed.urgencyScore * 100)}
+                      data-urgency={parsed.urgencyScore > 0.7 ? 'high' : parsed.urgencyScore > 0.4 ? 'medium' : 'low'}
+                      className="sd-style-6390c1a1 urgency-progress" />
                   </div>
                 </div>
               )}
@@ -126,10 +91,10 @@ export function AiPanel({ ticketId }: AiPanelProps) {
               {/* Key points */}
               {parsed.keySummaryPoints && parsed.keySummaryPoints.length > 0 && (
                 <div>
-                  <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '5px' }}>Key Points</p>
-                  <ul style={{ paddingLeft: '1rem', margin: 0, display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                  <p className="sd-style-5717d0d9">Key Points</p>
+                  <ul className="sd-style-0c16bd0f">
                     {parsed.keySummaryPoints.map((pt, i) => (
-                      <li key={i} style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{pt}</li>
+                      <li key={i} className="sd-style-2936c520">{pt}</li>
                     ))}
                   </ul>
                 </div>
@@ -138,24 +103,13 @@ export function AiPanel({ ticketId }: AiPanelProps) {
               {/* Suggested draft */}
               {parsed.suggestedResponseDraft && (
                 <div>
-                  <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '5px' }}>
-                    Suggested Draft <span style={{ color: 'var(--status-waiting-color)', fontWeight: 400 }}>(review before sending)</span>
+                  <p className="sd-style-5717d0d9">
+                    Suggested Draft <span className="sd-style-300d1084">(review before sending)</span>
                   </p>
-                  <div style={{
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'rgba(255,255,255,0.03)',
-                    border: '1px solid var(--border-subtle)',
-                    fontSize: '0.78rem',
-                    color: 'var(--text-secondary)',
-                    lineHeight: 1.65,
-                    whiteSpace: 'pre-wrap',
-                    maxHeight: 160,
-                    overflowY: 'auto',
-                  }}>
+                  <div className="sd-style-e62e349b">
                     {parsed.suggestedResponseDraft}
                   </div>
-                  <p style={{ fontSize: '0.66rem', color: 'var(--text-muted)', marginTop: '4px', fontStyle: 'italic' }}>
+                  <p className="sd-style-abde113b">
                     ⚠️ Human review required before sending to customer.
                   </p>
                 </div>
@@ -163,11 +117,11 @@ export function AiPanel({ ticketId }: AiPanelProps) {
 
               {parsed.knowledgeSources && parsed.knowledgeSources.length > 0 && (
                 <div>
-                  <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '5px' }}>Knowledge sources</p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <p className="sd-style-5717d0d9">Knowledge sources</p>
+                  <div className="sd-style-28e216c7">
                     {parsed.knowledgeSources.map(source => (
-                      <Link key={`${source.id}-${source.version}`} to={`/knowledge/${source.id}`} style={{ fontSize: '0.76rem', color: 'var(--text-link)' }}>
-                        {source.title} <span style={{ color: 'var(--text-muted)' }}>· v{source.version}</span>
+                      <Link key={`${source.id}-${source.version}`} to={`/knowledge/${source.id}`} className="sd-style-78aa6c26">
+                        {source.title} <span className="sd-style-5872de20">· v{source.version}</span>
                       </Link>
                     ))}
                   </div>
@@ -184,8 +138,8 @@ export function AiPanel({ ticketId }: AiPanelProps) {
 function AiField({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>{label}</p>
-      <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{value}</p>
+      <p className="sd-style-5dbfd33f">{label}</p>
+      <p className="sd-style-af351cf1">{value}</p>
     </div>
   )
 }

@@ -13,13 +13,14 @@ export function formatDate(iso: string | null | undefined): string {
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleString('en-IN', {
+  return new Date(iso).toLocaleString(undefined, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
+    timeZoneName: 'short',
   })
 }
 
@@ -91,6 +92,12 @@ export function getApiError(error: unknown): string {
   if (!error) return 'An unknown error occurred.'
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const err = error as any
+  const status = err?.response?.status
+  // Surface 409 Conflict with a clear message
+  if (status === 409) {
+    const detail = err?.response?.data?.detail ?? err?.response?.data?.title
+    return typeof detail === 'string' ? detail : 'This record was modified by another user. Please reload and try again.'
+  }
   // Axios-style
   const detail = err?.response?.data?.detail
     ?? err?.response?.data?.title

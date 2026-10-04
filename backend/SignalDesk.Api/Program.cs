@@ -6,6 +6,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Metrics;
@@ -31,9 +32,16 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    var dataProtectionPath = builder.Configuration["DataProtection:Path"];
+    var dataProtection = builder.Services.AddDataProtection();
+    if (!string.IsNullOrWhiteSpace(dataProtectionPath))
+    {
+        Directory.CreateDirectory(dataProtectionPath);
+        dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath));
+    }
     builder.WebHost.ConfigureKestrel(options =>
     {
-        options.Limits.MaxRequestBodySize = 2 * 1024 * 1024;
+        options.Limits.MaxRequestBodySize = 11 * 1024 * 1024;
         options.Limits.MaxRequestHeadersTotalSize = 16 * 1024;
     });
     var serviceName = builder.Configuration["OTEL_SERVICE_NAME"] ?? "signaldesk-api";
@@ -81,13 +89,14 @@ try
                 metrics.AddOtlpExporter(options => options.Endpoint = metricsEndpoint);
         });
     builder.Services.AddSignalR();
+    builder.Services.AddSingleton<AgentPresenceTracker>();
     builder.Services.AddSingleton<ITicketRealtimePublisher, SignalRTicketRealtimePublisher>();
 
     var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
     builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
     {
         if (allowedOrigins.Length > 0)
-            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()
+            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
                 .WithExposedHeaders(CorrelationIdMiddleware.HeaderName);
     }));
 
@@ -109,6 +118,15 @@ try
             {
                 PermitLimit = 5,
                 Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+        options.AddPolicy("email-inbound", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
@@ -147,8 +165,11 @@ try
             {
                 OnMessageReceived = context =>
                 {
+                    var cookieToken = context.Request.Cookies["sd_access"];
+                    if (!string.IsNullOrWhiteSpace(cookieToken))
+                        context.Token = cookieToken;
                     var token = context.Request.Query["access_token"];
-                    if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs/tickets"))
+                    if (string.IsNullOrEmpty(context.Token) && !string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs/tickets"))
                         context.Token = token;
                     return Task.CompletedTask;
                 }
@@ -166,9 +187,21 @@ try
         options.AddPolicy("TicketAssignment", policy => policy.RequireRole(
             UserRole.OrganizationAdmin.ToString(),
             UserRole.SupportManager.ToString()));
+        options.AddPolicy("CustomerPortal", policy => policy.RequireRole(UserRole.Customer.ToString()));
     });
 
     var app = builder.Build();
+
+    // Seed demo data in Development when SIGNALDESK_SEED_DEMO=true
+    if (app.Environment.IsDevelopment()
+        || string.Equals(app.Configuration["SIGNALDESK_SEED_DEMO"], "true", StringComparison.OrdinalIgnoreCase))
+    {
+        using var scope = app.Services.CreateScope();
+        var db            = scope.ServiceProvider.GetRequiredService<SignalDesk.Infrastructure.Persistence.ApplicationDbContext>();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<SignalDesk.Application.Common.Interfaces.ITenantContext>();
+        var seedLogger    = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DemoDataSeeder");
+        await SignalDesk.Infrastructure.Persistence.DemoDataSeeder.SeedAsync(db, tenantContext, seedLogger);
+    }
 
     // Global RFC 7807 Error Handling
     app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
@@ -200,12 +233,17 @@ try
 
     // Domain endpoints
     app.MapIdentityEndpoints();
+    app.MapInboundEmailEndpoints();
+    app.MapCustomerPortalEndpoints();
     app.MapTicketEndpoints();
     app.MapCustomerEndpoints();
     app.MapTeamEndpoints();
     app.MapKnowledgeEndpoints();
     app.MapSlaEndpoints();
     app.MapNotificationEndpoints();
+    app.MapAnalyticsEndpoints();
+    app.MapOutboxAdminEndpoints();
+    app.MapTicketAttachmentEndpoints();
     app.MapHub<TicketUpdatesHub>("/hubs/tickets");
 
     // Health Check endpoint

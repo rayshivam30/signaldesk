@@ -36,7 +36,7 @@ const PRIORITY_OPTIONS = [
 ]
 
 export function TicketListPage() {
-  useTicketRealtime()
+  const { connectionState, onlineAgentCount } = useTicketRealtime()
   const canFilterByAgent = useAuthStore(state => state.user?.role !== 'SupportAgent')
   const [status, setStatus]       = useState<TicketStatus | ''>('')
   const [priority, setPriority]   = useState<TicketPriority | ''>('')
@@ -72,8 +72,8 @@ export function TicketListPage() {
   }
 
   return (
-    <AppLayout>
-      <div style={{ padding: '2rem', maxWidth: 1200, margin: '0 auto', width: '100%' }}>
+    <AppLayout connectionState={connectionState} onlineAgentCount={onlineAgentCount}>
+      <div className="sd-style-2fb15b9f">
         <PageHeader
           title="Ticket Queue"
           subtitle={result ? `${result.pagination.totalCount} total tickets` : undefined}
@@ -84,8 +84,7 @@ export function TicketListPage() {
           }
         />
 
-        <form onSubmit={event => { event.preventDefault(); setPage(1); setSearchTerm(searchInput.trim()) }}
-          style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', maxWidth: 650 }}>
+        <form onSubmit={event => { event.preventDefault(); setPage(1); setSearchTerm(searchInput.trim()) }} className="sd-style-eca78e53">
           <Input aria-label="Search tickets" placeholder="Search subject, issue, customer…"
             value={searchInput} onChange={event => setSearchInput(event.target.value)} />
           <Button type="submit" variant="secondary" disabled={!searchInput.trim()}>Search</Button>
@@ -93,17 +92,17 @@ export function TicketListPage() {
         </form>
 
         {/* Filters */}
-        <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-          <div style={{ width: 180 }}>
-            <Select value={status} onChange={(v) => { setStatus(v as TicketStatus | ''); setPage(1) }}
+        <div className="sd-style-923ac5dd">
+          <div className="sd-style-54f91ac4">
+            <Select label="Status" value={status} onChange={(v) => { setStatus(v as TicketStatus | ''); setPage(1) }}
               options={STATUS_OPTIONS} />
           </div>
-          <div style={{ width: 180 }}>
-            <Select value={priority} onChange={(v) => { setPriority(v as TicketPriority | ''); setPage(1) }}
+          <div className="sd-style-54f91ac4">
+            <Select label="Priority" value={priority} onChange={(v) => { setPriority(v as TicketPriority | ''); setPage(1) }}
               options={PRIORITY_OPTIONS} />
           </div>
-          {canFilterByAgent && <div style={{ width: 200 }}>
-            <Select value={agentId} onChange={(v) => { setAgentId(v); setPage(1) }}
+          {canFilterByAgent && <div className="sd-style-2acaf3b5">
+            <Select label="Assigned agent" value={agentId} onChange={(v) => { setAgentId(v); setPage(1) }}
               options={agentOptions} />
           </div>}
         </div>
@@ -120,19 +119,9 @@ export function TicketListPage() {
         )}
 
         {!isLoading && !isError && tickets.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div className="sd-style-187dce54">
             {/* Table header */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: '56px 1fr 120px 100px 160px 120px',
-              gap: '0.75rem',
-              padding: '8px 16px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
-              color: 'var(--text-muted)',
-            }}>
+            <div className="sd-style-95df96a7">
               <span>#</span>
               <span>Subject</span>
               <span>Status</span>
@@ -147,11 +136,11 @@ export function TicketListPage() {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '1.5rem' }}>
+              <div className="sd-style-c31ea281">
                 <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
                   ← Prev
                 </Button>
-                <span style={{ display: 'flex', alignItems: 'center', fontSize: '0.84rem', color: 'var(--text-secondary)', padding: '0 0.75rem' }}>
+                <span className="sd-style-e26e9344">
                   Page {page} of {totalPages}
                 </span>
                 <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
@@ -172,52 +161,29 @@ export function TicketListPage() {
 }
 
 function TicketRow({ ticket }: { ticket: TicketDto }) {
-  const [hovered, setHovered] = useState(false)
-
   return (
     <Link
       to={`/tickets/${ticket.id}`}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '56px 1fr 120px 100px 160px 120px',
-        gap: '0.75rem',
-        alignItems: 'center',
-        padding: '12px 16px',
-        borderRadius: 'var(--radius-md)',
-        background: hovered ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-        border: `1px solid ${hovered ? 'var(--border-default)' : 'var(--border-subtle)'}`,
-        textDecoration: 'none',
-        transition: 'all var(--t-fast)',
-        animation: 'fadeIn 0.2s ease both',
-      }}
-    >
-      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+      className="sd-style-e62a32cd hover-card">
+      <span className="sd-style-9a8b79f7">
         #{ticket.ticketNumber}
       </span>
 
-      <div style={{ minWidth: 0 }}>
-        <div style={{
-          fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>{ticket.subject}</div>
-        <div style={{
-          fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>{ticket.customerName} · {ticket.customerEmail}</div>
+      <div className="sd-style-3922d326">
+        <div className="sd-style-1d30c3d3">{ticket.subject}</div>
+        <div className="sd-style-0b63f1bb">{ticket.customerName} · {ticket.customerEmail}</div>
       </div>
 
       <StatusBadge status={ticket.status} size="sm" />
       <PriorityBadge priority={ticket.priority} size="sm" />
 
-      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <div className="sd-style-60439724">
         {ticket.assignedAgentName ?? ticket.assignedTeamName ?? (
-          <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>Unassigned</span>
+          <span className="sd-style-e0086d5c">Unassigned</span>
         )}
       </div>
 
-      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+      <div className="sd-style-bd69e921">
         {timeAgo(ticket.createdAt)}
       </div>
     </Link>

@@ -15,6 +15,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordHash).IsRequired();
         builder.Property(u => u.FullName).IsRequired().HasMaxLength(150);
         builder.Property(u => u.Status).IsRequired().HasMaxLength(50);
+        builder.Property(u => u.ProtectedMfaSecret).HasMaxLength(512);
         builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(50);
 
         builder.HasIndex(u => new { u.OrganizationId, u.Email }).IsUnique();
@@ -28,5 +29,13 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .WithMany(t => t.Members)
             .HasForeignKey(u => u.TeamId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(u => u.Customer)
+            .WithMany()
+            .HasForeignKey(u => u.CustomerId)
+            .OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(u => new { u.OrganizationId, u.CustomerId })
+            .IsUnique()
+            .HasFilter("\"CustomerId\" IS NOT NULL");
     }
 }

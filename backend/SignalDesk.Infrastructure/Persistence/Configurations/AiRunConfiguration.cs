@@ -13,6 +13,7 @@ public class AiRunConfiguration : IEntityTypeConfiguration<AiRun>
         builder.HasKey(a => a.Id);
 
         builder.Property(a => a.RunType).IsRequired().HasMaxLength(50);
+        builder.Property(a => a.EventId).HasMaxLength(100);
         builder.Property(a => a.ModelName).IsRequired().HasMaxLength(100);
         builder.Property(a => a.ModelVersion).IsRequired().HasMaxLength(50);
         builder.Property(a => a.PromptInputsJson).IsRequired().HasColumnType("jsonb");
@@ -25,6 +26,8 @@ public class AiRunConfiguration : IEntityTypeConfiguration<AiRun>
         builder.Property(a => a.CreatedAt).IsRequired();
 
         builder.HasIndex(a => new { a.OrganizationId, a.TicketId });
+        builder.HasIndex(a => new { a.OrganizationId, a.EventId }).IsUnique()
+            .HasFilter("\"EventId\" IS NOT NULL");
         builder.HasIndex(a => new { a.OrganizationId, a.CreatedAt });
 
         builder.HasOne(a => a.Organization)

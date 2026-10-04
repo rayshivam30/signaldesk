@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "SignalDesk: Setup local stack", "type": "shell", "command": "pwsh scripts/setup-local.ps1", "problemMatcher": [] },
+    { "label": "SignalDesk: Migrate database", "type": "shell", "command": "dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api", "problemMatcher": "$msCompile" },
+    { "label": "SignalDesk: Backend tests", "type": "shell", "command": "dotnet test backend/SignalDesk.slnx", "problemMatcher": "$msCompile" },
+    { "label": "SignalDesk: Frontend unit tests", "type": "shell", "command": "npm run test:unit", "options": { "cwd": "${workspaceFolder}/frontend" }, "problemMatcher": [] },
+    { "label": "SignalDesk: Frontend checks", "type": "shell", "command": "npm run lint && npm run build", "options": { "cwd": "${workspaceFolder}/frontend" }, "problemMatcher": [] },
+    { "label": "SignalDesk: Compose full stack", "type": "shell", "command": "docker compose --profile application up -d --build", "problemMatcher": [] }
+  ]
+}

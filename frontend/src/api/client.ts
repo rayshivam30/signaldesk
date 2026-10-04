@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { useAuthStore } from '@/stores/authStore'
 
 const API_BASE = '/api/v1'
 
@@ -21,9 +22,10 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('sd_token')
-      localStorage.removeItem('sd_user')
-      window.location.href = '/login'
+      useAuthStore.getState().clearAuth()
+      if (window.location.pathname !== '/login') {
+        window.location.assign('/login')
+      }
     }
     return Promise.reject(error)
   }

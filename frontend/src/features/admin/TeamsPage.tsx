@@ -9,8 +9,10 @@ import { Modal } from '@/components/ui/Modal'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState'
 import { formatDate, getApiError } from '@/utils/format'
+import { useAuthStore } from '@/stores/authStore'
 
 export function TeamsPage() {
+  const isAdmin = useAuthStore(state => state.user?.role === 'OrganizationAdmin')
   const qc = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -27,11 +29,11 @@ export function TeamsPage() {
         <PageHeader
           title="Support Teams"
           subtitle={`${teams.length} teams in your organization`}
-          action={
+          action={isAdmin ? (
             <Button id="create-team-btn" onClick={() => setCreateOpen(true)} icon={<span>＋</span>}>
               New Team
             </Button>
-          }
+          ) : undefined}
         />
 
         {isLoading && <PageSpinner />}
@@ -40,7 +42,7 @@ export function TeamsPage() {
         {!isLoading && !isError && teams.length === 0 && (
           <EmptyState icon="🏷️" title="No teams yet"
             description="Create teams to route tickets to the right people."
-            action={<Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>Create Team</Button>}
+            action={isAdmin ? <Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>Create Team</Button> : undefined}
           />
         )}
 
@@ -55,12 +57,12 @@ export function TeamsPage() {
         )}
       </div>
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Team">
+      {isAdmin && <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Team">
         <CreateTeamForm onSuccess={() => {
           setCreateOpen(false)
           void qc.invalidateQueries({ queryKey: ['teams'] })
         }} />
-      </Modal>
+      </Modal>}
     </AppLayout>
   )
 }

@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/Modal'
 import { timeAgo } from '@/utils/format'
 import { CreateTicketForm } from './CreateTicketForm'
 import { useTicketRealtime } from '@/hooks/useTicketRealtime'
+import { useAuthStore } from '@/stores/authStore'
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
@@ -36,6 +37,7 @@ const PRIORITY_OPTIONS = [
 
 export function TicketListPage() {
   useTicketRealtime()
+  const canFilterByAgent = useAuthStore(state => state.user?.role !== 'SupportAgent')
   const [status, setStatus]       = useState<TicketStatus | ''>('')
   const [priority, setPriority]   = useState<TicketPriority | ''>('')
   const [agentId, setAgentId]     = useState('')
@@ -44,11 +46,11 @@ export function TicketListPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
 
-  const { data: usersData } = useQuery({ queryKey: ['org-users'], queryFn: usersApi.list })
+  const { data: usersData } = useQuery({ queryKey: ['org-users'], queryFn: usersApi.list, enabled: canFilterByAgent })
   const agentOptions = [
     { value: '', label: 'All Agents' },
     ...((usersData?.data?.data ?? [])
-      .filter(u => u.status === 'Active')
+      .filter(u => u.status === 'Active' && u.role === 'SupportAgent')
       .map(u => ({ value: u.id, label: u.fullName }))),
   ]
 
@@ -100,10 +102,10 @@ export function TicketListPage() {
             <Select value={priority} onChange={(v) => { setPriority(v as TicketPriority | ''); setPage(1) }}
               options={PRIORITY_OPTIONS} />
           </div>
-          <div style={{ width: 200 }}>
+          {canFilterByAgent && <div style={{ width: 200 }}>
             <Select value={agentId} onChange={(v) => { setAgentId(v); setPage(1) }}
               options={agentOptions} />
-          </div>
+          </div>}
         </div>
 
         {/* Content */}

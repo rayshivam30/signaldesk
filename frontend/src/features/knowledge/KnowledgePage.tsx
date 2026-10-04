@@ -120,6 +120,10 @@ export function KnowledgePage() {
         {actionError && <div role="alert" style={{ marginBottom: '1rem', color: '#f87171', fontSize: '0.86rem' }}>{actionError}</div>}
         {loading && <PageSpinner />}
         {isError && <ErrorState message="Knowledge articles could not be loaded." onRetry={() => { void refetch() }} />}
+        {articleId && articleQuery.isLoading && <PageSpinner />}
+        {articleId && articleQuery.isError && (
+          <ErrorState message="This knowledge article could not be loaded." onRetry={() => { void articleQuery.refetch() }} />
+        )}
 
         {!loading && !isError && articles.length === 0 && (
           <EmptyState
@@ -168,7 +172,11 @@ export function KnowledgePage() {
       </Modal>
 
       <Modal open={Boolean(activeArticle)} onClose={() => { setViewing(null); if (articleId) navigate('/knowledge') }} title={activeArticle?.title ?? 'Article'} width={760}>
-        {activeArticle && <ArticleDetail article={activeArticle} canManage={canManage} onEdit={() => { setViewing(null); openEditor(activeArticle) }} />}
+        {activeArticle && <ArticleDetail article={activeArticle} canManage={canManage} onEdit={() => {
+          setViewing(null)
+          if (articleId) navigate('/knowledge')
+          openEditor(activeArticle)
+        }} />}
       </Modal>
 
       <ConfirmModal

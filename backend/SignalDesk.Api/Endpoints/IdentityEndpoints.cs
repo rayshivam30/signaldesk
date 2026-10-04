@@ -47,11 +47,11 @@ public static partial class IdentityEndpoints
             .RequireAuthorization();
 
         var users = app.MapGroup("/api/v1/organization/users")
-            .WithTags("Identity")
-            .RequireAuthorization("OrganizationAdmin");
+            .WithTags("Identity");
 
         users.MapPost("/", CreateUser)
             .WithSummary("Create a tenant user")
+            .RequireAuthorization("OrganizationAdmin")
             .Produces<UserSummary>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -62,6 +62,7 @@ public static partial class IdentityEndpoints
             return Results.Ok(new ApiResponse<IReadOnlyList<UserDto>> { Data = result });
         })
             .WithSummary("List all users in the organization")
+            .RequireAuthorization("TicketAssignment")
             .Produces<ApiResponse<IReadOnlyList<UserDto>>>();
     }
 

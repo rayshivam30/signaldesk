@@ -28,6 +28,7 @@ const ROLE_COLORS: Record<string, string> = {
 
 export function UsersPage() {
   const { user: currentUser } = useAuthStore()
+  const canCreateUsers = currentUser?.role === 'OrganizationAdmin'
   const qc = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -44,11 +45,11 @@ export function UsersPage() {
         <PageHeader
           title="Organization Users"
           subtitle={users.length > 0 ? `${users.length} members` : 'Manage team members and their access levels'}
-          action={
+          action={canCreateUsers ? (
             <Button id="invite-user-btn" onClick={() => setCreateOpen(true)} icon={<span>＋</span>}>
               Add User
             </Button>
-          }
+          ) : undefined}
         />
 
         {isLoading && <PageSpinner />}
@@ -57,7 +58,7 @@ export function UsersPage() {
         {!isLoading && !isError && users.length === 0 && (
           <EmptyState icon="👥" title="No users yet"
             description="Add users to your organization using the button above."
-            action={<Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>Add User</Button>}
+            action={canCreateUsers ? <Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>Add User</Button> : undefined}
           />
         )}
 
@@ -80,12 +81,12 @@ export function UsersPage() {
         )}
       </div>
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Add Organization User">
+      {canCreateUsers && <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Add Organization User">
         <CreateUserForm onSuccess={() => {
           setCreateOpen(false)
           void qc.invalidateQueries({ queryKey: ['org-users'] })
         }} />
-      </Modal>
+      </Modal>}
     </AppLayout>
   )
 }

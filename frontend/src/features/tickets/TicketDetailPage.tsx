@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ticketsApi } from '@/api/tickets'
+import { usersApi } from '@/api/users'
 import { teamsApi } from '@/api/teams'
 import type { TicketDto, MessageType } from '@/types'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -460,11 +461,11 @@ function AssignModal({ open, onClose, ticketId, onSuccess }: { open: boolean; on
   const [error, setError]     = useState('')
 
   const { data: teamsData } = useQuery({ queryKey: ['teams'], queryFn: teamsApi.list, enabled: open })
-  const { data: usersData } = useQuery({ queryKey: ['org-users'], queryFn: () => import('@/api/users').then(m => m.usersApi.list()), enabled: open })
+  const { data: usersData, isLoading: usersLoading } = useQuery({ queryKey: ['org-users'], queryFn: usersApi.list, enabled: open })
 
   const teamOptions  = (teamsData?.data?.data ?? []).map(t => ({ value: t.id, label: t.name }))
   const agentOptions = (usersData?.data?.data ?? [])
-    .filter(u => u.status === 'Active')
+    .filter(u => u.status === 'Active' && u.role === 'SupportAgent')
     .map(u => ({ value: u.id, label: `${u.fullName} (${u.role})` }))
 
   const assign = useMutation({
@@ -480,7 +481,7 @@ function AssignModal({ open, onClose, ticketId, onSuccess }: { open: boolean; on
     <Modal open={open} onClose={onClose} title="Assign Ticket"
       footer={<>
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" loading={assign.isPending} onClick={() => assign.mutate()}>Assign</Button>
+        <Button size="sm" loading={assign.isPending} disabled={assign.isPending || usersLoading || (!agentId && !teamId)} onClick={() => assign.mutate()}>Assign</Button>
       </>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         {error && <p style={{ color: '#f87171', fontSize: '0.84rem' }}>{error}</p>}

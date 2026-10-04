@@ -144,6 +144,27 @@ public class AiTriageWorkerTests
     }
 
     [Fact]
+    public async Task ProcessMessage_DuplicateSuccessfulEvent_DoesNotRepeatAiOrCompletionEvent()
+    {
+        var orgId = Guid.NewGuid();
+        var aiService = new CountingAiService();
+        var (db, worker) = Create(orgId, aiService);
+        var (_, ticket) = SeedTicket(db, orgId);
+        var envelope = BuildEnvelope(ticket.Id, orgId);
+
+        await worker.ProcessMessageAsync(envelope, CancellationToken.None);
+        await worker.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        Assert.Equal(1, aiService.CallCount);
+        Assert.Single(await db.AiRuns.IgnoreQueryFilters()
+            .Where(run => run.TicketId == ticket.Id && run.RunType == "Triage")
+            .ToListAsync());
+        Assert.Single(await db.OutboxMessages.IgnoreQueryFilters()
+            .Where(message => message.EventType == "AIAnalysisCompleted")
+            .ToListAsync());
+    }
+
+    [Fact]
     public async Task ProcessMessage_AiFailure_PersistsFailedAiRunWithoutEnqueueingEvent()
     {
         var orgId = Guid.NewGuid();
@@ -161,6 +182,25 @@ public class AiTriageWorkerTests
         var outboxCount = await db.OutboxMessages.IgnoreQueryFilters()
             .CountAsync(m => m.EventType == "AIAnalysisCompleted");
         Assert.Equal(0, outboxCount);
+    }
+
+    [Fact]
+    public async Task ProcessMessage_TransientAiOutage_RetriesAndCompletes()
+    {
+        var orgId = Guid.NewGuid();
+        var aiService = new RecoveringAiService();
+        var (db, worker) = Create(orgId, aiService);
+        var (_, ticket) = SeedTicket(db, orgId);
+
+        await worker.ProcessMessageAsync(BuildEnvelope(ticket.Id, orgId), CancellationToken.None);
+
+        var aiRun = await db.AiRuns.IgnoreQueryFilters()
+            .SingleAsync(run => run.TicketId == ticket.Id);
+        Assert.Equal(2, aiService.CallCount);
+        Assert.Equal("Completed", aiRun.Status);
+        Assert.Single(await db.OutboxMessages.IgnoreQueryFilters()
+            .Where(message => message.EventType == "AIAnalysisCompleted")
+            .ToListAsync());
     }
 
     [Fact]
@@ -205,6 +245,37 @@ public class AiTriageWorkerTests
             AiTriageRequest request,
             CancellationToken cancellationToken = default)
             => throw new HttpRequestException("AI provider unavailable");
+    }
+
+    private sealed class CountingAiService : IAiAnalysisService
+    {
+        private readonly FakeAiService _inner = new();
+        public int CallCount { get; private set; }
+
+        public Task<AiTriageResult> AnalyzeTicketAsync(
+            AiTriageRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return _inner.AnalyzeTicketAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class RecoveringAiService : IAiAnalysisService
+    {
+        private readonly FakeAiService _inner = new();
+        public int CallCount { get; private set; }
+
+        public Task<AiTriageResult> AnalyzeTicketAsync(
+            AiTriageRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            if (CallCount == 1)
+                throw new TaskCanceledException("Simulated AI provider timeout");
+
+            return _inner.AnalyzeTicketAsync(request, cancellationToken);
+        }
     }
 
     private sealed class FakeScopeFactory : IServiceScopeFactory

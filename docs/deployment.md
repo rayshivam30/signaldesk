@@ -74,6 +74,101 @@ coordinate a maintenance window, and get an operator review; migration rollback
 can irreversibly delete data. Restore the database backup only when the incident
 requires it, after accounting for writes made since that backup.
 
+## Failure drills and recovery
+
+Run these drills against a local disposable stack or an isolated staging
+environment. Do not stop shared or production dependencies to test recovery.
+
+### Dependency health and recovery
+
+`GET /health` returns an aggregate `200` only when PostgreSQL, Redis, RabbitMQ,
+and OpenSearch are reachable. A failed dependency returns `503` and identifies
+the affected check. Use the matching container or managed-service health view
+to distinguish a stopped service from an application connection or
+authentication problem. Restore service reachability and credentials, then
+confirm the check returns `Healthy` before routing traffic.
+
+For the local Compose stack, inspect service state without printing its
+environment or secrets:
+
+```powershell
+docker compose ps
+docker compose logs --tail 100 postgres redis rabbitmq opensearch
+Invoke-RestMethod http://localhost:5141/health
+```
+
+If RabbitMQ's container is healthy but the API's RabbitMQ check fails, compare
+the application's configured host, port, username, and secret reference with
+the broker's configured identity in the local secret store. Do not put a
+password in a command or incident note. Restart only the API after correcting
+its configuration; do not recreate the broker with its persistent data volume.
+
+### Queue delivery and retries
+
+The outbox relay makes up to three publish attempts. It marks the row
+`Failed` after the third broker error; shutdown cancellation leaves it `Pending`
+for the next process. Investigate the broker and the row's `ErrorMessage` before
+replaying. Replay only a specifically reviewed failed row, in a database
+transaction, after confirming its business event was not applied downstream:
+
+```sql
+BEGIN;
+SELECT "Id", "EventType", "AggregateId", "RetryCount", "ErrorMessage"
+FROM outbox_messages
+WHERE "Id" = '<reviewed-message-id>' AND "Status" = 'Failed'
+FOR UPDATE;
+
+UPDATE outbox_messages
+SET "Status" = 'Pending', "RetryCount" = 0, "ErrorMessage" = NULL
+WHERE "Id" = '<reviewed-message-id>' AND "Status" = 'Failed';
+-- Verify exactly one row was updated, then COMMIT; otherwise ROLLBACK.
+COMMIT;
+```
+
+Outbox delivery is at-least-once. A repeated `TicketCreated` delivery after a
+completed triage is skipped, while a failed triage can be attempted again.
+Inspect the AI run and completion event before manual replay.
+
+### AI provider timeout or outage
+
+AI requests use `AI:TimeoutSeconds` (30 seconds by default). The triage worker
+makes up to three attempts with two- and four-second back-offs. If all attempts
+fail, it stores an `AiRun` with `Status = Failed`, emits no
+`AIAnalysisCompleted` event, and acknowledges the queue delivery so it does not
+loop indefinitely. Ticket creation and the rest of the support workflow remain
+available. Check the AI provider's status, API key reference, worker error logs,
+and AI run metrics. Once the provider recovers, an operator can redeliver the
+original `TicketCreated` event using approved broker tooling; the application
+does not currently expose an AI retry endpoint. Preserve the failed AI run as
+an audit record and do not delete it to force another run.
+
+### Local load check
+
+The bounded Node.js load probe exercises a GET endpoint, reports request rate,
+status counts, and p50/p95/max latency, and refuses remote hosts unless
+explicitly allowed. Run it against a disposable local or staging target only:
+
+```powershell
+node scripts/phase15-load-test.mjs --url=http://localhost:5141/ --duration=15 --concurrency=8
+```
+
+Use the lightweight root endpoint for an API responsiveness baseline. Exercise
+authenticated business routes only with a dedicated staging tenant and test
+data; this probe does not claim production capacity or database write
+throughput.
+
+### Recovery checklist
+
+1. Capture the health response, trace/correlation ID, worker logs, queue depth,
+   and outbox/AI run status without copying secrets or customer content.
+2. Restore the failed dependency or correct its secret/network configuration.
+3. Confirm health is green and queue/outbox backlog is falling.
+4. Replay only individually reviewed failed outbox messages; verify downstream
+   idempotency before each replay.
+5. If application health does not recover, roll back to the previous immutable
+   image SHA using the deployment sequence above. Preserve additive schema
+   migrations and prefer a forward fix.
+
 ## Hosting provider boundary
 
 The repository now builds and scans a deployable API/worker image and publishes

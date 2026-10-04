@@ -228,6 +228,21 @@ public sealed class AiTriageWorker : BackgroundService
         var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
         tenantContext.SetTenant(ticket.OrganizationId);
 
+        // RabbitMQ delivery and the transactional outbox are at-least-once.
+        // Once triage has committed, a redelivered TicketCreated event must
+        // not call the AI provider or emit another completion event.
+        var triageAlreadyCompleted = await db.AiRuns
+            .AnyAsync(run => run.TicketId == ticket.Id &&
+                             run.RunType == "Triage" &&
+                             run.Status == "Completed", cancellationToken);
+        if (triageAlreadyCompleted)
+        {
+            _logger.LogInformation(
+                "AI triage: ticket {TicketId} was already completed — skipping duplicate event",
+                ticket.Id);
+            return;
+        }
+
         // Retrieve relevant KB articles for RAG grounding
         var searchQuery = $"{ticket.Subject} {ticket.Description}";
         IReadOnlyList<Application.Features.Knowledge.DTOs.KnowledgeArticleDto> relevantArticles;

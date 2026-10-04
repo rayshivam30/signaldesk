@@ -26,7 +26,15 @@ jobs:
         run: dotnet build backend/SignalDesk.slnx --configuration Release --no-restore
 
       - name: Run Backend Tests
-        run: dotnet test backend/SignalDesk.slnx --configuration Release --no-build --verbosity normal
+        run: dotnet test backend/SignalDesk.slnx --configuration Release --no-build --verbosity normal --logger "trx;LogFileName=backend-tests.trx" --results-directory TestResults
+
+      - name: Publish Backend Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
 
   frontend:
     name: Build & Lint Frontend

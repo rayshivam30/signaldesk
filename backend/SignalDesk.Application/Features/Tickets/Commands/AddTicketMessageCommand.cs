@@ -1,8 +1,10 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using SignalDesk.Application.Common.Exceptions;
 using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Application.Features.Tickets.DTOs;
@@ -142,6 +144,35 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
             EventType = "TicketMessageAdded",
             PayloadJson = $"{{\"messageId\":\"{message.Id}\",\"type\":\"{request.MessageType}\",\"senderType\":\"{request.SenderType}\"}}"
         });
+
+        if (request.MessageType == MessageType.AgentReply && request.IsCustomerVisible)
+        {
+            var customer = await _db.Customers.AsNoTracking()
+                .Where(c => c.Id == ticket.CustomerId)
+                .Select(c => new { c.Email, c.Name })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (customer is not null && !string.IsNullOrWhiteSpace(customer.Email))
+            {
+                _db.OutboxMessages.Add(new OutboxMessage
+                {
+                    OrganizationId = ticket.OrganizationId,
+                    EventType = "TicketReplyEmailRequested",
+                    AggregateType = "Ticket",
+                    AggregateId = ticket.Id.ToString(),
+                    CorrelationId = request.IdempotencyKey ?? Guid.NewGuid().ToString("N"),
+                    TraceParent = Activity.Current?.Id,
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        ticketId = ticket.Id,
+                        ticketNumber = ticket.TicketNumber,
+                        subject = ticket.Subject,
+                        recipientEmail = customer.Email,
+                        body = request.Body
+                    })
+                });
+            }
+        }
 
         await _db.SaveChangesAsync(cancellationToken);
 

@@ -135,9 +135,6 @@ public static class TicketEndpoints
             [FromBody] AddTicketMessageRequest request,
             IMediator mediator,
             HttpContext context,
-            IApplicationDbContext db,
-            [FromServices] IEmailSender emailSender,
-            [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (request.MessageType is not (MessageType.AgentReply or MessageType.InternalNote))
@@ -160,24 +157,6 @@ public static class TicketEndpoints
                 context.Request.Headers["Idempotency-Key"].FirstOrDefault());
 
             var result = await mediator.Send(command, ct);
-            if (request.MessageType == MessageType.AgentReply)
-            {
-                var ticket = await db.Tickets.AsNoTracking().Where(item => item.Id == id)
-                    .Select(item => new { item.TicketNumber, CustomerEmail = item.Customer!.Email, item.Subject })
-                    .SingleOrDefaultAsync(ct);
-                if (ticket is not null)
-                {
-                    try
-                    {
-                        await emailSender.SendAsync(ticket.CustomerEmail, $"New reply on SignalDesk ticket #{ticket.TicketNumber}",
-                            $"There is a new reply on '{ticket.Subject}':\n\n{request.Body}\n\nSign in to your customer portal to respond.", ct);
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or SmtpException)
-                    {
-                        loggerFactory.CreateLogger("TicketEmail").LogError(ex, "Unable to send reply notification for ticket {TicketId}.", id);
-                    }
-                }
-            }
             return Results.Created($"/api/v1/tickets/{id}/messages/{result.Id}", new ApiResponse<TicketMessageDto> { Data = result });
         })
         .WithName("AddTicketMessage")

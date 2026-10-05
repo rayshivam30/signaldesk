@@ -22,6 +22,7 @@ public sealed class IdentityEndpointContractTests
         builder.Services.AddTransient<ITenantContext>(_ => throw new NotSupportedException());
         builder.Services.AddTransient<IPasswordHasher<User>>(_ => throw new NotSupportedException());
         builder.Services.AddTransient<IAccessTokenService>(_ => throw new NotSupportedException());
+        builder.Services.AddTransient<ILoginLockoutService>(_ => throw new NotSupportedException());
         builder.Services.AddTransient<IMediator>(_ => throw new NotSupportedException());
         using var app = builder.Build();
         app.MapIdentityEndpoints();

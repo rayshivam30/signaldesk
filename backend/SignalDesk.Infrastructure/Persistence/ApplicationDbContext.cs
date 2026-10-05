@@ -73,7 +73,20 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         PrepareChanges();
         var changes = GetTicketChanges();
         var result = base.SaveChanges(acceptAllChangesOnSuccess);
-        PublishTicketChangesAsync(changes, CancellationToken.None).GetAwaiter().GetResult();
+        if (_realtimePublisher is not null && changes.Count > 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await PublishTicketChangesAsync(changes, CancellationToken.None);
+                }
+                catch
+                {
+                    // Best effort in sync fallback; async SaveChangesAsync is the primary path
+                }
+            });
+        }
         return result;
     }
 

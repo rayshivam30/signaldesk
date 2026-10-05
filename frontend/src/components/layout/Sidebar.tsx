@@ -22,6 +22,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/customers', icon: '🏢', label: 'Customers' },
   { to: '/admin/teams',     icon: '🏷️',  label: 'Teams' },
   { to: '/admin/sla', icon: '⏱️', label: 'SLA policies' },
+  { to: '/admin/outbox',    icon: '📬', label: 'Outbox operations' },
 ]
 
 export function Sidebar() {

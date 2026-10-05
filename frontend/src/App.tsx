@@ -11,6 +11,7 @@ import { CustomersPage } from '@/features/admin/CustomersPage'
 import { TeamsPage } from '@/features/admin/TeamsPage'
 import { KnowledgePage } from '@/features/knowledge/KnowledgePage'
 import { SlaPoliciesPage } from '@/features/admin/SlaPoliciesPage'
+import { OutboxPage } from '@/features/admin/OutboxPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage'
 import { CustomerPortalPage } from '@/features/portal/CustomerPortalPage'
@@ -62,6 +63,7 @@ function App() {
             <Route path="/admin/customers" element={<CustomersPage />} />
             <Route path="/admin/teams"     element={<TeamsPage />} />
             <Route path="/admin/sla" element={<SlaPoliciesPage />} />
+            <Route path="/admin/outbox" element={<OutboxPage />} />
           </Route>
 
           {/* Fallback */}

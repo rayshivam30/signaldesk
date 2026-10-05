@@ -41,6 +41,7 @@ public static class DependencyInjection
 
         services.Configure<SmtpEmailOptions>(configuration.GetSection(SmtpEmailOptions.SectionName));
         services.AddTransient<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<ILoginLockoutService, SignalDesk.Infrastructure.Security.RedisLoginLockoutService>();
 
         // Outbox service (used by command handlers to enqueue domain events)
         services.AddScoped<IOutboxService, OutboxService>();
@@ -53,6 +54,7 @@ public static class DependencyInjection
         services.Configure<OutboxPublisherOptions>(
             configuration.GetSection(OutboxPublisherOptions.SectionName));
         services.AddHostedService<OutboxPublisherService>();
+        services.AddHostedService<SignalDesk.Infrastructure.Email.OutboxEmailWorker>();
 
         // AI Analysis Service (OpenAI-compatible provider)
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));

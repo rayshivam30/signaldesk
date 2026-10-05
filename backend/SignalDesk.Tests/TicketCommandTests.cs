@@ -276,6 +276,7 @@ public class TicketCommandTests : IDisposable
         Assert.Equal(TicketStatus.WaitingForCustomer, updated.Status);
         Assert.NotNull(updated.FirstRespondedAt);
         Assert.NotNull(updated.ResolutionSlaPausedAt);
+        Assert.Contains(db.OutboxMessages, m => m.EventType == "TicketReplyEmailRequested" && m.AggregateId == ticket.Id.ToString());
     }
 
     [Fact]

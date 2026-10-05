@@ -34,7 +34,7 @@ export function Input({ label, error, hint, className, ...rest }: InputProps) {
         className={`field-control${error ? ' has-error' : ''}${className ? ` ${className}` : ''}`}
         {...rest}
       />
-      {error && <span className="sd-style-97ae2336">{error}</span>}
+      {error && <span role="alert" className="sd-style-97ae2336">{error}</span>}
       {hint && !error && <span className="sd-style-bd69e921">{hint}</span>}
     </div>
   )
@@ -52,7 +52,7 @@ export function TextArea({ label, error, rows = 4, className, ...rest }: TextAre
         className={`sd-style-f2d78efb field-control${error ? ' has-error' : ''}${className ? ` ${className}` : ''}`}
         {...rest}
       />
-      {error && <span className="sd-style-97ae2336">{error}</span>}
+      {error && <span role="alert" className="sd-style-97ae2336">{error}</span>}
     </div>
   )
 }
@@ -74,7 +74,7 @@ export function Select({ id, label, error, value, onChange, options, placeholder
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
-      {error && <span className="sd-style-97ae2336">{error}</span>}
+      {error && <span role="alert" className="sd-style-97ae2336">{error}</span>}
     </div>
   )
 }

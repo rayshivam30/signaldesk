@@ -7,6 +7,15 @@ const user = {
   email: 'agent@example.test', fullName: 'Test Agent', role: 'SupportAgent', status: 'Active',
 }
 
+// OrgSettingsBootstrap fires on every authenticated page — mock it globally
+// so it never hits the Vite proxy (which has no backend in e2e).
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/organization/settings', route =>
+    route.fulfill({ json: { name: 'Test Org', timezone: 'UTC' } }))
+  await page.route('**/api/v1/auth/refresh', route =>
+    route.fulfill({ json: { expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() } }))
+})
+
 test('login form meets WCAG 2.1 A/AA automated checks', async ({ page }) => {
   await page.goto('/login')
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -56,10 +65,12 @@ test('ticket detail meets WCAG 2.1 A/AA automated checks', async ({ page }) => {
 
 test('customer portal meets WCAG 2.1 A/AA automated checks on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.addInitScript((portalUser) => {
-    localStorage.setItem('sd_user', JSON.stringify(portalUser))
-  }, { ...user, role: 'Customer', fullName: 'Casey Customer' })
-  await page.route('**/api/v1/portal/tickets', route => route.fulfill({ json: { data: [] } }))
+  const portalUser = { ...user, role: 'Customer', fullName: 'Casey Customer' }
+  await page.addInitScript((u) => {
+    localStorage.setItem('sd_token', 'a11y-token')
+    localStorage.setItem('sd_user', JSON.stringify(u))
+  }, portalUser)
+  await page.route('**/api/v1/portal/tickets', route => route.fulfill({ json: [] }))
   await page.route('**/api/v1/auth/logout', route => route.fulfill({ status: 204 }))
   await page.goto('/portal')
   await expect(page.getByRole('heading', { name: 'Your support requests' })).toBeVisible()

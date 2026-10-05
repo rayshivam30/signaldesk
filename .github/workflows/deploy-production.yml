@@ -1,0 +1,163 @@
+name: Deploy SignalDesk production
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_sha:
+        description: >
+          Commit SHA of the container image to deploy (must already be published
+          to GHCR by the CI pipeline). Defaults to the HEAD of main.
+        required: false
+        type: string
+      resource_group:
+        description: Azure resource group for production
+        required: true
+        type: string
+      location:
+        description: Azure region
+        required: true
+        default: centralindia
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy to production
+    environment: production          # requires manual approval in GitHub env settings
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Resolve deploy SHA
+        id: sha
+        run: |
+          SHA="${{ inputs.image_sha }}"
+          if [ -z "$SHA" ]; then SHA="${GITHUB_SHA}"; fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Deploying image SHA: $SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log in to Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # ── Migrations ────────────────────────────────────────────────────────────
+      # Runs against production database BEFORE updating the container image so
+      # the schema is always ahead of or equal to the running code.
+      - name: Restore dotnet tools
+        run: dotnet tool restore
+
+      - name: Apply database migrations
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          Authentication__Jwt__SigningKey: ${{ secrets.PROD_JWT_SIGNING_KEY }}
+          ConnectionStrings__Postgres: ${{ secrets.PROD_POSTGRES_CONNECTION }}
+          ConnectionStrings__Redis: ${{ secrets.PROD_REDIS_CONNECTION }}
+          RabbitMQ__Host: ${{ secrets.PROD_RABBITMQ_HOST }}
+          RabbitMQ__Port: ${{ secrets.PROD_RABBITMQ_PORT }}
+          RabbitMQ__Username: ${{ secrets.PROD_RABBITMQ_USERNAME }}
+          RabbitMQ__Password: ${{ secrets.PROD_RABBITMQ_PASSWORD }}
+          OpenSearch__Url: ${{ secrets.PROD_OPENSEARCH_URL }}
+        run: |
+          dotnet restore backend/SignalDesk.Api/SignalDesk.Api.csproj
+          dotnet ef database update \
+            --project backend/SignalDesk.Infrastructure \
+            --startup-project backend/SignalDesk.Api
+
+      # ── Build & publish images ────────────────────────────────────────────────
+      - name: Build and push production images
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          DEPLOY_SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "API_IMAGE=$image:${DEPLOY_SHA}" >> "$GITHUB_ENV"
+          echo "FRONTEND_IMAGE=$image-frontend:${DEPLOY_SHA}" >> "$GITHUB_ENV"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          # Only build + push if the image for this SHA doesn't already exist
+          if ! docker manifest inspect "$image:${DEPLOY_SHA}" > /dev/null 2>&1; then
+            docker build --file backend/Dockerfile --tag "$image:${DEPLOY_SHA}" .
+            docker push "$image:${DEPLOY_SHA}"
+          fi
+          if ! docker manifest inspect "$image-frontend:${DEPLOY_SHA}" > /dev/null 2>&1; then
+            docker build --file frontend/Dockerfile --tag "$image-frontend:${DEPLOY_SHA}" frontend
+            docker push "$image-frontend:${DEPLOY_SHA}"
+          fi
+          # Tag as latest-production
+          docker tag "$image:${DEPLOY_SHA}" "$image:latest-production"
+          docker push "$image:latest-production"
+          docker tag "$image-frontend:${DEPLOY_SHA}" "$image-frontend:latest-production"
+          docker push "$image-frontend:latest-production"
+
+      # ── Deploy Bicep ─────────────────────────────────────────────────────────
+      - name: Deploy Bicep to production resource group
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+          LOCATION: ${{ inputs.location }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_PASSWORD: ${{ secrets.PROD_GHCR_READ_TOKEN }}
+          POSTGRES_CONNECTION: ${{ secrets.PROD_POSTGRES_CONNECTION }}
+          REDIS_CONNECTION: ${{ secrets.PROD_REDIS_CONNECTION }}
+          RABBIT_HOST: ${{ secrets.PROD_RABBITMQ_HOST }}
+          RABBIT_PORT: ${{ secrets.PROD_RABBITMQ_PORT }}
+          RABBIT_USERNAME: ${{ secrets.PROD_RABBITMQ_USERNAME }}
+          RABBIT_PASSWORD: ${{ secrets.PROD_RABBITMQ_PASSWORD }}
+          OPENSEARCH_URL: ${{ secrets.PROD_OPENSEARCH_URL }}
+          JWT_SIGNING_KEY: ${{ secrets.PROD_JWT_SIGNING_KEY }}
+          SMTP_HOST: ${{ secrets.PROD_SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.PROD_SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.PROD_SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.PROD_SMTP_PASSWORD }}
+          SMTP_FROM_ADDRESS: ${{ secrets.PROD_SMTP_FROM_ADDRESS }}
+          INBOUND_EMAIL_SECRET: ${{ secrets.PROD_INBOUND_EMAIL_SHARED_SECRET }}
+        run: |
+          az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+          deployment=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infrastructure/azure/staging.bicep \
+            --parameters location="$LOCATION" apiImage="$API_IMAGE" frontendImage="$FRONTEND_IMAGE" \
+              ghcrUsername="$GHCR_USER" ghcrPassword="$GHCR_PASSWORD" \
+              postgresConnection="$POSTGRES_CONNECTION" redisConnection="$REDIS_CONNECTION" \
+              rabbitHost="$RABBIT_HOST" rabbitPort="${RABBIT_PORT:-5672}" rabbitUsername="$RABBIT_USERNAME" rabbitPassword="$RABBIT_PASSWORD" \
+              openSearchUrl="$OPENSEARCH_URL" jwtSigningKey="$JWT_SIGNING_KEY" \
+              smtpHost="$SMTP_HOST" smtpPort="${SMTP_PORT:-587}" smtpUsername="$SMTP_USERNAME" smtpPassword="$SMTP_PASSWORD" \
+              smtpFromAddress="$SMTP_FROM_ADDRESS" inboundEmailSharedSecret="$INBOUND_EMAIL_SECRET" \
+            --query properties.outputs --output json)
+          frontend_url=$(echo "$deployment" | jq -r '.frontendUrl.value')
+          az containerapp update --name signaldesk-api --resource-group "$RESOURCE_GROUP" \
+            --set-env-vars "Cors__AllowedOrigins__0=$frontend_url" "Email__Smtp__PublicWebUrl=$frontend_url" --output none
+          echo "### ✅ Production deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "URL: $frontend_url" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA: ${{ steps.sha.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # ── Smoke test ───────────────────────────────────────────────────────────
+      - name: Smoke-test production health endpoint
+        run: |
+          api_url=$(az containerapp show \
+            --name signaldesk-api \
+            --resource-group "${{ inputs.resource_group }}" \
+            --query properties.configuration.ingress.fqdn --output tsv)
+          for attempt in {1..12}; do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://$api_url/health")
+            if [ "$status" = "200" ]; then
+              echo "Health check passed (HTTP $status)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $status — waiting..."
+            sleep 10
+          done
+          echo "⚠️ Health check did not return 200 after 2 minutes" >> "$GITHUB_STEP_SUMMARY"
+          exit 1

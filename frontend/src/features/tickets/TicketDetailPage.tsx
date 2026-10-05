@@ -20,6 +20,10 @@ import { useOrgStore } from '@/stores/orgStore'
 import { useTicketRealtime } from '@/hooks/useTicketRealtime'
 import { attachmentsApi } from '@/api/attachments'
 
+/** Returns true when an Axios error has HTTP status 409 Conflict. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const isConflict = (err: unknown) => (err as any)?.response?.status === 409
+
 export function TicketDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -57,9 +61,7 @@ export function TicketDetailPage() {
     enabled: !!id,
   })
 
-  // Helper: detect 409 Conflict (concurrent edit by another agent)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
+  // Helper: detect 409 Conflict (concurrent edit by another agent) — defined at module level
 
   const addMessage = useMutation({
     mutationFn: (data: { body: string; messageType: MessageType }) =>
@@ -415,9 +417,6 @@ function ResolveModal({ open, onClose, ticketId, onSuccess, onConflict }: { open
   const [notes, setNotes]       = useState('')
   const [error, setError]       = useState('')
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
-
   const resolve = useMutation({
     mutationFn: () => ticketsApi.resolve(ticketId, { resolutionCategory: category, resolutionNotes: notes }),
     onSuccess,
@@ -445,9 +444,6 @@ function EscalateModal({ open, onClose, ticketId, onSuccess, onConflict }: { ope
   const [reason, setReason] = useState('')
   const [error, setError]   = useState('')
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
-
   const escalate = useMutation({
     mutationFn: () => ticketsApi.escalate(ticketId, { reason }),
     onSuccess,
@@ -472,9 +468,6 @@ function EscalateModal({ open, onClose, ticketId, onSuccess, onConflict }: { ope
 function ReopenModal({ open, onClose, ticketId, onSuccess, onConflict }: { open: boolean; onClose: () => void; ticketId: string; onSuccess: () => void; onConflict: () => void }) {
   const [reason, setReason] = useState('')
   const [error, setError]   = useState('')
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
 
   const reopen = useMutation({
     mutationFn: () => ticketsApi.reopen(ticketId, { reason }),
@@ -509,9 +502,6 @@ function AssignModal({ open, onClose, ticketId, onSuccess, onConflict }: { open:
   const agentOptions = (usersData?.data?.data ?? [])
     .filter(u => u.status === 'Active' && u.role === 'SupportAgent')
     .map(u => ({ value: u.id, label: `${u.fullName} (${u.role})` }))
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const isConflict = (err: unknown) => (err as any)?.response?.status === 409
 
   const assign = useMutation({
     mutationFn: () => ticketsApi.assign(ticketId, {

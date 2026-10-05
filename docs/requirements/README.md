@@ -1,7 +1,9 @@
 # Product discovery and requirements
 
-These documents define SignalDesk's product outcomes, ticket lifecycle, scope,
-and assumptions.
+These documents describe SignalDesk's intended user outcomes, ticket workflow,
+product scope, and current assumptions.
+
+## Product references
 
 - [Personas and user journeys](personas-and-journeys.md) — user roles,
   end-to-end workflows, and failure mitigations.
@@ -14,6 +16,7 @@ and assumptions.
 - [Assumptions and open questions](assumptions-and-open-questions.md) — business
   rules and unresolved decisions.
 
-Phase 1 exit criteria are captured across these artifacts: MVP capabilities
-have user outcomes, ambiguity is recorded, and the first vertical slice is
-bounded.
+Together, these artifacts record the Phase 1 exit criteria: user outcomes for
+MVP capabilities, explicit open questions, and a bounded first vertical slice.
+Return to the [repository README](../../README.md#documentation) for the full
+documentation index and local setup instructions.

@@ -1,10 +1,15 @@
 # Event contracts and asynchronous messaging
 
-This directory documents RabbitMQ event envelopes, routing keys, payloads, and
-consumer expectations.
+These documents describe the events exchanged by SignalDesk's background
+workflows.
 
-- [Domain and integration event contracts](contracts.md) — the event envelope
-  and ticket, knowledge, SLA, AI, and notification event payloads.
+## Contract reference
 
-Consumers must tolerate at-least-once delivery. The transactional outbox retry
-and replay procedures are documented in the [deployment and recovery guide](../deployment.md).
+- [Domain and integration event contracts](contracts.md) — event envelopes,
+  routing keys, payloads, and consumer expectations for ticket, knowledge, SLA,
+  AI, and notification events.
+
+Consumers must tolerate at-least-once delivery. Outbox retry and replay
+procedures are covered in the [deployment and recovery guide](../deployment.md).
+See the [system architecture](../architecture/system-architecture.md) for the
+broader service and worker design.

@@ -1,148 +1,88 @@
 # SignalDesk
 
-SignalDesk is an AI-assisted customer support operations platform. It combines
-a React 19/TypeScript SPA with a .NET 10 API and background workers.
-PostgreSQL is the source of truth; Redis, RabbitMQ, OpenSearch, and an AI
-provider support optional workflows.
+SignalDesk is an AI-assisted customer support operations platform. The web app
+uses React 19, TypeScript, and Vite; the API and background workers use .NET 10.
+PostgreSQL is the system of record, with Redis, RabbitMQ, and OpenSearch backing
+supporting workflows. AI features depend on an external provider configuration.
 
-## What works today (agent console)
+## Product scope
 
-- Multi-tenant organization registration and HttpOnly cookie login with rotating refresh sessions
-- Ticket queue with status/priority/agent filtering and full-text search (OpenSearch with Postgres fallback)
-- Ticket lifecycle: Open → Assigned → InProgress → Resolved/Closed, with escalation and reopen
-- Agent replies, internal notes, real-time updates via SignalR
-- SLA deadline tracking (first response + resolution) with monitor worker
-- AI triage worker: category, sentiment, urgency, draft reply, knowledge citations
-- Knowledge base with versioned articles and semantic search
-- Notifications for SLA events
-- Tenant-scoped ticket attachments (PDF, PNG, JPEG, and text up to 10 MiB)
-- Automatic Resolved → Closed after a configurable idle window
-- Ticket volume, SLA, and agent workload analytics
-- Admin: users, customers, teams, SLA policies
-- Role-based access: OrganizationAdmin, SupportManager, SupportAgent
-- Transactional outbox pattern (RabbitMQ) with at-least-once delivery
+The current agent console includes:
 
-## Configurable integrations and current limits
+- Organization registration, cookie-based sign-in, and rotating refresh sessions.
+- Tenant-scoped ticket queues, search, assignment, escalation, resolution, and
+  reopening.
+- Agent replies, internal notes, and real-time updates through SignalR.
+- SLA tracking, notifications, and ticket and workload analytics.
+- AI-assisted triage and reply drafts, plus a versioned knowledge base with
+  semantic search.
+- Customer and team administration, role-based access, and tenant-scoped
+  attachments.
+- Transactional outbox delivery through RabbitMQ, with at-least-once semantics.
 
-- Customer portal accounts are provisioned by an organization admin invitation; unrestricted customer self-registration is not enabled.
-- Inbound email requires a provider webhook adapter configured to send the documented signed payload. Outbound notifications require SMTP credentials.
-- File uploads enforce size/type/signature checks; malware scanning is not included.
-- Analytics are tenant-scoped live aggregates, not a separate warehouse or historical reporting store.
-- Performance targets require running the authenticated load probe against dedicated seeded test data; they are not guaranteed by unit tests.
-- **Inbound / outbound email** — provider integration is not configured yet
+## Current boundaries
 
-## Prerequisites
+- Customer accounts are created through organization-admin invitations;
+  unrestricted customer self-registration is not available.
+- Inbound email needs a provider webhook adapter for the documented signed
+  payload. Outbound email needs SMTP configuration.
+- Uploads validate size, type, and file signature. Malware scanning is not
+  included.
+- Analytics are live tenant-scoped aggregates, not a historical warehouse.
+- Performance targets need to be measured with the authenticated load probe and
+  dedicated seeded data; unit tests alone do not establish them.
+
+## Run locally
+
+### Requirements
 
 - .NET 10 SDK
 - Node.js 22 and npm
 - Docker Desktop with Docker Compose
-- PowerShell 7+ (for the setup script)
+- PowerShell 7 or later
 
----
+### Full local application
 
-## Quickstart — one command
-
-The setup script generates secrets when `.env` is absent, starts Docker
-dependencies, waits for health checks, applies migrations, builds and starts
-the API and frontend containers, and waits for API health:
+From the repository root, run:
 
 ```powershell
 pwsh scripts/setup-local.ps1
 ```
 
-Open **http://localhost:5173** and sign in with the demo credentials. The
-script seeds the demo organization unless `-SkipSeed` is passed. For local
-development with hot reload instead, run the API and Vite commands in separate
-terminals:
+The script creates local secrets when needed, starts the Compose stack, waits
+for service health, applies database migrations, and starts the API and web app.
+Open [http://localhost:5173](http://localhost:5173). The API is available at
+`http://localhost:5141`.
 
-```powershell
-# Terminal 1 — API (demo data auto-seeds on first run)
-dotnet run --project backend/SignalDesk.Api
-
-# Terminal 2 — Frontend
-cd frontend
-npm ci
-npm run dev
-```
-
-The full Docker app serves the frontend on port 5173 and API on port 5141.
-
-### Demo credentials
+The Development seed creates a demo organization and sample data. Sign in with
+one of these demo-only accounts:
 
 | Role | Email | Password |
-|------|-------|----------|
+| --- | --- | --- |
 | Admin | `admin@acme-support.demo` | `Demo@SignalDesk1!` |
 | Manager | `manager@acme-support.demo` | `Demo@SignalDesk1!` |
 | Agent | `sam@acme-support.demo` | `Demo@SignalDesk1!` |
 | Agent | `riley@acme-support.demo` | `Demo@SignalDesk1!` |
 
-Organization slug: **`acme-support`**
+Organization slug: `acme-support`. These credentials are for local demo use
+only. Demo seeding is enabled in Development or with
+`SIGNALDESK_SEED_DEMO=true`.
 
-Demo data seeds automatically in Development or when `SIGNALDESK_SEED_DEMO=true`.
-It creates 3 customers, 7 tickets in every status, an agent reply, and a
-published knowledge article. Re-seeding is a no-op when the demo org exists.
+### Host-based development
 
----
-
-## Manual setup (step by step)
+For frontend development, start the local API and dependencies first using the
+setup instructions above, then run Vite in another terminal:
 
 ```powershell
-# 1. Environment
-Copy-Item .env.example .env
-# Edit .env — set unique passwords and a JWT_SIGNING_KEY of ≥ 32 bytes
-
-# Export settings needed by `dotnet ef` and a host-run API (PowerShell)
-$env:ConnectionStrings__Postgres = "Host=127.0.0.1;Port=5433;Database=signaldesk;Username=signaldesk;Password=$((Get-Content .env | Where-Object { $_ -match '^POSTGRES_PASSWORD=' }) -replace '^POSTGRES_PASSWORD=', '')"
-$env:Authentication__Jwt__SigningKey = (Get-Content .env | Where-Object { $_ -match '^JWT_SIGNING_KEY=' }) -replace '^JWT_SIGNING_KEY=', ''
-$env:RabbitMQ__Password = (Get-Content .env | Where-Object { $_ -match '^RABBITMQ_PASSWORD=' }) -replace '^RABBITMQ_PASSWORD=', ''
-
-# 2. Start infrastructure
-docker compose up -d
-
-# 3. Apply migrations
-dotnet tool restore --tool-manifest backend/.config/dotnet-tools.json
-dotnet restore backend/SignalDesk.slnx
-dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
-
-# 4. Run the API
-dotnet run --project backend/SignalDesk.Api
-
-# 5. Run the frontend (separate terminal)
-cd frontend
+Set-Location frontend
 npm ci
 npm run dev
 ```
 
-### First run vs existing volumes
+Vite proxies `/api` and `/hubs` to `http://localhost:5141`. See the
+[frontend README](frontend/README.md) for frontend-specific commands.
 
-If you already have Docker volumes from a previous install, the Postgres
-password in your `.env` must match the one the volume was created with.
-If they differ, either update `.env` to match or remove the old volume:
-
-```powershell
-docker compose down -v   # ⚠ destroys all data
-docker compose up -d
-```
-
-### Optional: run the API container
-
-```powershell
-docker compose --profile application up -d --build
-```
-
-The containerised API listens at `http://localhost:5141`.
-
-### Optional: observability stack
-
-```powershell
-docker compose --profile observability up -d
-```
-
-Grafana: `http://localhost:3001` (admin / `GRAFANA_ADMIN_PASSWORD` from `.env`). Development API telemetry exports to the local OTLP collector at `http://localhost:4317`.
-
----
-
-## Verify changes
+## Validate changes
 
 From the repository root:
 
@@ -163,31 +103,31 @@ npm run test:unit
 npm run build
 npx playwright install chromium
 npm run test:e2e
-npm run test:e2e:live  # requires the Compose API at localhost:5141
 ```
 
-Live PostgreSQL and RabbitMQ integration tests run when
-`SIGNALDESK_TEST_POSTGRES` and `SIGNALDESK_TEST_RABBITMQ_HOST` are set;
-otherwise xUnit skips them. CI supplies isolated service containers.
+The standard Playwright browser journeys mock API responses. Live browser tests
+are available with `npm run test:e2e:live` and require the Compose API at
+`localhost:5141`. PostgreSQL and RabbitMQ integration tests run when
+`SIGNALDESK_TEST_POSTGRES` and `SIGNALDESK_TEST_RABBITMQ_HOST` are configured;
+otherwise xUnit skips them.
 
----
+## Repository map
 
-## Repository layout
+| Path | Contents |
+| --- | --- |
+| `backend/` | .NET solution: API, Application, Domain, and Infrastructure projects |
+| `frontend/` | React and TypeScript single-page application |
+| `infrastructure/` | Local OpenTelemetry, Prometheus, Grafana, and Jaeger configuration |
+| `scripts/` | Local setup and authenticated load-test probe |
+| `docs/` | Product requirements, API and event contracts, architecture, and operations docs |
+| `.github/workflows/` | CI, security scanning, and deployment workflows |
 
-```
-backend/          .NET 10 solution (API, Application, Domain, Infrastructure)
-frontend/         React 19 + TypeScript + Vite SPA
-infrastructure/   Local observability (OpenTelemetry, Prometheus, Grafana, Jaeger)
-scripts/          Local setup (setup-local.ps1) and load-test probe
-docs/             Requirements, API/event contracts, architecture, security ADRs
-.github/          CI workflow (build, test, container scan, GHCR publish)
-```
+## Documentation
 
-## Docs
-
-- [API conventions](docs/api/conventions.md)
 - [Architecture overview](docs/architecture/system-architecture.md)
-- [Deployment & recovery](docs/deployment.md)
+- [API conventions](docs/api/conventions.md)
+- [Event contracts](docs/events/contracts.md)
+- [Deployment and recovery](docs/deployment.md)
 - [Secrets management](docs/security/secrets-management.md)
 - [Threat model](docs/security/threat-model.md)
 - [Architecture decision records](docs/adr/README.md)

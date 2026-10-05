@@ -266,6 +266,40 @@ public class OutboxPublisherTests
         Assert.Equal(0, broker.CallCount);
     }
 
+    [Fact]
+    public async Task ProcessBatch_LeavesEmailRequestsForTheEmailWorker()
+    {
+        var organizationId = Guid.NewGuid();
+        var db = CreateContext(organizationId);
+        db.OutboxMessages.AddRange(
+            new OutboxMessage
+            {
+                OrganizationId = organizationId,
+                EventType = "TicketReplyEmailRequested",
+                AggregateType = "Ticket",
+                AggregateId = Guid.NewGuid().ToString(),
+                CorrelationId = Guid.NewGuid().ToString(),
+                PayloadJson = "{}"
+            },
+            new OutboxMessage
+            {
+                OrganizationId = organizationId,
+                EventType = "AccountEmailRequested",
+                AggregateType = "User",
+                AggregateId = Guid.NewGuid().ToString(),
+                CorrelationId = Guid.NewGuid().ToString(),
+                PayloadJson = "{}"
+            });
+        await db.SaveChangesAsync();
+
+        var broker = new RecordingBroker([]);
+        await CreateService(new FakeScopeFactory(db), broker).ProcessBatchAsync(CancellationToken.None);
+
+        Assert.Equal(0, broker.CallCount);
+        Assert.All(await db.OutboxMessages.IgnoreQueryFilters().ToListAsync(), message =>
+            Assert.Equal("Pending", message.Status));
+    }
+
     // ---- Test Doubles ----
 
     private sealed class RecordingBroker : IMessageBroker

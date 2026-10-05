@@ -171,7 +171,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
         { name: 'attachments', storageType: 'AzureFile', storageName: attachmentStorage.name }
         { name: 'protection-keys', storageType: 'AzureFile', storageName: protectionStorage.name }
       ]
-      scale: { minReplicas: 1, maxReplicas: 3 }
+      // The API hosts database polling workers. Keep one API replica until
+      // every scheduled worker has distributed claim/lease coordination.
+      scale: { minReplicas: 1, maxReplicas: 1 }
     }
   }
 }

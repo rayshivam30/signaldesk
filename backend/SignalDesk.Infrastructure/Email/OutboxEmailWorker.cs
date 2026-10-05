@@ -56,14 +56,34 @@ public sealed class OutboxEmailWorker : BackgroundService
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
         var protection = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
-        var messages = await db.OutboxMessages
+        var pendingQuery = db.OutboxMessages
             .IgnoreQueryFilters()
             .Where(m => (m.EventType == "TicketReplyEmailRequested" || m.EventType == "AccountEmailRequested") &&
-                        m.Status == "Pending" && m.RetryCount < MaxRetries)
-            .OrderBy(m => m.CreatedAt)
-            .Take(BatchSize)
-            .ToListAsync(cancellationToken);
+                        m.Status == "Pending" && m.RetryCount < MaxRetries);
+        List<OutboxMessage> messages;
+        if (transaction is not null)
+        {
+            var lockedIds = await db.Database.SqlQuery<Guid>($"""
+                SELECT "Id" AS "Value" FROM outbox_messages
+                WHERE "EventType" IN ('TicketReplyEmailRequested', 'AccountEmailRequested')
+                  AND "Status" = 'Pending'
+                  AND "RetryCount" < {MaxRetries}
+                ORDER BY "CreatedAt"
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """).ToListAsync(cancellationToken);
+            messages = await pendingQuery.Where(message => lockedIds.Contains(message.Id))
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            messages = await pendingQuery.OrderBy(message => message.CreatedAt)
+                .Take(BatchSize).ToListAsync(cancellationToken);
+        }
 
         if (messages.Count == 0) return;
 
@@ -92,6 +112,10 @@ public sealed class OutboxEmailWorker : BackgroundService
                 _logger.LogInformation("Successfully sent reply email for outbox message {MessageId} to {Recipient}",
                     message.Id, recipient);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 message.RetryCount++;
@@ -111,6 +135,8 @@ public sealed class OutboxEmailWorker : BackgroundService
         }
 
         await db.SaveOutboxChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
     }
 
     private sealed record TicketReplyEmailPayload(

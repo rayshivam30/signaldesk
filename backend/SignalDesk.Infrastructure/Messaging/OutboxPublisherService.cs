@@ -81,18 +81,38 @@ public sealed class OutboxPublisherService : BackgroundService
         // Open a short-lived scope to get a fresh DbContext (scoped lifetime)
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
-        // Fetch a batch of pending messages ordered oldest-first.
-        // IgnoreQueryFilters: outbox worker is cross-tenant; no user session exists here.
+        // Lock claimed rows until their status changes are committed. SKIP LOCKED
+        // lets another API replica process a different batch without duplicate work.
+        // Email request events belong exclusively to OutboxEmailWorker.
         var pendingQuery = db.OutboxMessages
             .IgnoreQueryFilters()
-            .Where(m => m.Status == "Pending" && m.RetryCount < MaxRetries)
-            ;
+            .Where(m => m.Status == "Pending" && m.RetryCount < MaxRetries &&
+                        m.EventType != "TicketReplyEmailRequested" && m.EventType != "AccountEmailRequested");
         SignalDeskTelemetry.SetOutboxPending(await pendingQuery.LongCountAsync(cancellationToken));
-        var pending = await pendingQuery
-            .OrderBy(m => m.CreatedAt)
-            .Take(_options.BatchSize)
-            .ToListAsync(cancellationToken);
+        List<SignalDesk.Domain.Entities.OutboxMessage> pending;
+        if (transaction is not null)
+        {
+            var lockedIds = await db.Database.SqlQuery<Guid>($"""
+                SELECT "Id" AS "Value" FROM outbox_messages
+                WHERE "Status" = 'Pending'
+                  AND "RetryCount" < {MaxRetries}
+                  AND "EventType" NOT IN ('TicketReplyEmailRequested', 'AccountEmailRequested')
+                ORDER BY "CreatedAt"
+                LIMIT {_options.BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """).ToListAsync(cancellationToken);
+            pending = await pendingQuery.Where(message => lockedIds.Contains(message.Id))
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            pending = await pendingQuery.OrderBy(message => message.CreatedAt)
+                .Take(_options.BatchSize).ToListAsync(cancellationToken);
+        }
 
         if (pending.Count == 0)
         {
@@ -164,6 +184,8 @@ public sealed class OutboxPublisherService : BackgroundService
         // Persist all status changes using the system save path that
         // bypasses the per-request tenant write guard.
         await db.SaveOutboxChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
         SignalDeskTelemetry.WorkerDuration.Record(stopwatch.Elapsed.TotalMilliseconds,
             new KeyValuePair<string, object?>("worker", "outbox_publisher"));
     }

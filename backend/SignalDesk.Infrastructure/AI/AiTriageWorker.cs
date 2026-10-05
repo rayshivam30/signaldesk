@@ -211,6 +211,20 @@ public sealed class AiTriageWorker : BackgroundService
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var outboxService = scope.ServiceProvider.GetRequiredService<IOutboxService>();
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        // Serialize redeliveries of the same event across API replicas before
+        // checking for a completed run or calling the external AI provider.
+        var eventId = string.IsNullOrWhiteSpace(envelope.CorrelationId) ? null : envelope.CorrelationId;
+        var lockKey = $"ai-triage:{envelope.OrganizationId:N}:{eventId ?? payload.TicketId.ToString("N")}";
+        if (transaction is not null)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
+                cancellationToken);
+        }
 
         // Load the ticket (bypasses global filter — we're in a background worker)
         var ticket = await db.Tickets
@@ -231,7 +245,6 @@ public sealed class AiTriageWorker : BackgroundService
         // RabbitMQ delivery and the transactional outbox are at-least-once.
         // Once triage has committed, a redelivered TicketCreated event must
         // not call the AI provider or emit another completion event.
-        var eventId = string.IsNullOrWhiteSpace(envelope.CorrelationId) ? null : envelope.CorrelationId;
         var eventAlreadyProcessed = await db.AiRuns.AnyAsync(run =>
             (eventId != null && run.EventId == eventId && run.TicketId == ticket.Id && run.RunType == "Triage") ||
             (eventId == null && run.TicketId == ticket.Id && run.RunType == "Triage" && run.Status == "Completed"),
@@ -365,6 +378,8 @@ public sealed class AiTriageWorker : BackgroundService
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
 
         _logger.LogInformation(
             "AI triage {Status} for ticket {TicketId} — run {AiRunId}, tokens: {Tokens}, latency: {Latency}ms",

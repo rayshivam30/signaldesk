@@ -63,6 +63,14 @@ schema first, then application code, and remove old schema only in a later
 release after all old replicas have drained. Do not make every API replica run
 migrations at startup.
 
+The Azure template keeps the API at one replica because the API container also
+runs scheduled database workers. The outbox relay and email worker claim rows
+with PostgreSQL `FOR UPDATE SKIP LOCKED`; AI triage serializes duplicate event
+deliveries with a transaction-scoped advisory lock. Do not raise the API replica
+limit until the remaining scheduled workers have equivalent cross-replica
+coordination and their concurrency behavior has been exercised against the
+deployment database and broker.
+
 ## Rollback
 
 If the new API fails its health or smoke checks, stop the rollout and redeploy
@@ -171,8 +179,16 @@ throughput.
 
 ## Hosting provider boundary
 
-The repository now builds and scans a deployable API/worker image and publishes
-it to GHCR. No cloud resources or automatic production deployment are created
-by this workflow. Select a hosting provider, region, and public ingress/domain
-before adding provider-specific infrastructure-as-code or a deploy job. Keep
-production deployment approval separate from build and package publication.
+CI builds and scans the API/worker and frontend images and publishes immutable
+commit-SHA tags to GHCR. The manual staging and production workflows deploy the
+Azure Container Apps template in `infrastructure/azure/application.bicep`;
+production uses separate resource names and `ASPNETCORE_ENVIRONMENT=Production`.
+The production workflow applies EF migrations from the selected deployment
+commit before deploying its images. Configure the GitHub `staging` and
+`production` environments, Azure OIDC identity, database/service secrets, and
+environment approval rules before running these workflows.
+
+Repository configuration alone does not demonstrate a successful staging
+deployment, recovery drill, production email delivery, malware scanning, or
+authenticated capacity result. Record those results from the real target
+environment before treating the service as production-ready.

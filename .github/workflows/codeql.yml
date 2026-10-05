@@ -44,6 +44,7 @@ jobs:
         with:
           category: csharp
           upload: never
+          upload-database: false
 
       - name: Save CodeQL SARIF report
         if: always()
@@ -77,6 +78,7 @@ jobs:
         with:
           category: javascript-typescript
           upload: never
+          upload-database: false
 
       - name: Save CodeQL SARIF report
         if: always()

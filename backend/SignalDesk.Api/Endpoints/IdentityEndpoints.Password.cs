@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +15,9 @@ public static partial class IdentityEndpoints
 {
     private static async Task<IResult> ForgotPassword(
         ForgotPasswordRequest request, IApplicationDbContext db, ITenantContext tenantContext,
-        [FromServices] IEmailSender email, [FromServices] Microsoft.Extensions.Options.IOptions<SmtpEmailOptions> emailOptions,
-        [FromServices] ILogger logger, CancellationToken ct)
+        [FromServices] IDataProtectionProvider protection,
+        [FromServices] Microsoft.Extensions.Options.IOptions<SmtpEmailOptions> emailOptions,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.OrganizationSlug) || !IsValidEmail(request.Email))
             return Results.Accepted(value: new { message = "If the account exists, a password reset email has been sent." });
@@ -28,16 +31,12 @@ public static partial class IdentityEndpoints
 
         foreach (var previous in await db.AccountActionTokens.Where(token => token.UserId == user.Id && token.Purpose == "PasswordReset" && token.UsedAt == null).ToListAsync(ct))
             previous.UsedAt = DateTimeOffset.UtcNow;
-        var token = await IssueAccountTokenAsync(db, user, "PasswordReset", TimeSpan.FromMinutes(30), ct);
-        try
-        {
-            var link = $"{emailOptions.Value.PublicWebUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
-            await email.SendAsync(user.Email, "Reset your SignalDesk password", $"Use this one-time link within 30 minutes to reset your password:\n\n{link}\n\nIf you did not request this, ignore this message.", ct);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Net.Mail.SmtpException)
-        {
-            logger.LogError(ex, "Unable to send a password-reset email for organization {OrganizationId}.", organization.Id);
-        }
+        var token = CreateAccountToken(db, user, "PasswordReset", TimeSpan.FromMinutes(30));
+        var link = $"{emailOptions.Value.PublicWebUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
+        QueueAccountEmail(db, user, protection, "PasswordReset", user.Email,
+            "Reset your SignalDesk password",
+            $"Use this one-time link within 30 minutes to reset your password:\n\n{link}\n\nIf you did not request this, ignore this message.");
+        await db.SaveChangesAsync(ct);
         return Results.Accepted(value: new { message = "If the account exists, a password reset email has been sent." });
     }
 
@@ -75,7 +74,7 @@ public static partial class IdentityEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<string> IssueAccountTokenAsync(IApplicationDbContext db, User user, string purpose, TimeSpan lifetime, CancellationToken ct)
+    private static string CreateAccountToken(IApplicationDbContext db, User user, string purpose, TimeSpan lifetime)
     {
         var raw = CreateRefreshToken();
         db.AccountActionTokens.Add(new AccountActionToken
@@ -86,9 +85,25 @@ public static partial class IdentityEndpoints
             TokenHash = HashAccountToken(raw),
             ExpiresAt = DateTimeOffset.UtcNow.Add(lifetime)
         });
-        await db.SaveChangesAsync(ct);
         return raw;
     }
+
+    private static void QueueAccountEmail(IApplicationDbContext db, User user, IDataProtectionProvider protection, string purpose,
+        string recipient, string subject, string body)
+    {
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            OrganizationId = user.OrganizationId,
+            EventType = "AccountEmailRequested",
+            AggregateType = "User",
+            AggregateId = user.Id.ToString(),
+            CorrelationId = $"account-email:{purpose}:{Guid.NewGuid():N}",
+            PayloadJson = JsonSerializer.Serialize(protection.CreateProtector("SignalDesk.AccountEmailOutbox.v1")
+                .Protect(JsonSerializer.Serialize(new QueuedAccountEmail(recipient, subject, body))))
+        });
+    }
+
+    private sealed record QueuedAccountEmail(string RecipientEmail, string Subject, string Body);
 
     private static string HashAccountToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

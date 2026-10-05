@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SignalDesk.Application.Common.Exceptions;
@@ -13,8 +14,9 @@ public static partial class IdentityEndpoints
 {
     private static async Task<IResult> InviteUser(
         InviteUserRequest request, IApplicationDbContext db, ITenantContext tenantContext,
-        [FromServices] ILogger logger, [FromServices] Microsoft.Extensions.Options.IOptions<SmtpEmailOptions> emailOptions,
-        [FromServices] IEmailSender email, HttpContext context, CancellationToken ct)
+        [FromServices] IDataProtectionProvider protection,
+        [FromServices] Microsoft.Extensions.Options.IOptions<SmtpEmailOptions> emailOptions,
+        HttpContext context, CancellationToken ct)
     {
         if (!tenantContext.OrganizationId.HasValue) return Results.Unauthorized();
         ValidateAccount(null, null, request.FullName, request.Email, "InvitePasswordNotSet12!", requireOrganization: false);
@@ -39,37 +41,28 @@ public static partial class IdentityEndpoints
         user.PasswordHash = "InvitationPending";
         db.Users.Add(user);
         db.AuditLogs.Add(CreateAudit(user.OrganizationId, ParseUserId(context), "UserInvited", "User", user.Id.ToString(), new { user.Email, role = user.Role.ToString() }, context));
+        var token = CreateAccountToken(db, user, "Invite", TimeSpan.FromHours(48));
+        var link = $"{emailOptions.Value.PublicWebUrl.TrimEnd('/')}/accept-invite?token={Uri.EscapeDataString(token)}";
+        QueueAccountEmail(db, user, protection, "Invite", user.Email, "You are invited to SignalDesk",
+            $"Set your password within 48 hours to activate your account:\n\n{link}");
         await db.SaveChangesAsync(ct);
-        var token = await IssueAccountTokenAsync(db, user, "Invite", TimeSpan.FromHours(48), ct);
-        try
-        {
-            var link = $"{emailOptions.Value.PublicWebUrl.TrimEnd('/')}/accept-invite?token={Uri.EscapeDataString(token)}";
-            await email.SendAsync(user.Email, "You are invited to SignalDesk", $"Set your password within 48 hours to activate your account:\n\n{link}", ct);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Net.Mail.SmtpException)
-        {
-            logger.LogError(ex, "Unable to send invitation for user {UserId}.", user.Id);
-            return Results.Problem("The account was created, but email delivery failed. Configure SMTP and issue a new invitation.", statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
         return Results.Accepted($"/api/v1/organization/users/{user.Id}", new { user.Id, user.Email, user.FullName, user.Role, user.Status });
     }
 
     private static async Task<IResult> ResendInvite(
-        Guid userId, IApplicationDbContext db, [FromServices] ILogger logger,
-        [FromServices] Microsoft.Extensions.Options.IOptions<SmtpEmailOptions> emailOptions, [FromServices] IEmailSender email, CancellationToken ct)
+        Guid userId, IApplicationDbContext db,
+        [FromServices] IDataProtectionProvider protection,
+        [FromServices] Microsoft.Extensions.Options.IOptions<SmtpEmailOptions> emailOptions, CancellationToken ct)
     {
         var user = await db.Users.SingleOrDefaultAsync(candidate => candidate.Id == userId && candidate.Status == "Invited", ct);
         if (user is null) return Results.NotFound();
         foreach (var old in await db.AccountActionTokens.Where(token => token.UserId == user.Id && token.Purpose == "Invite" && token.UsedAt == null).ToListAsync(ct))
             old.UsedAt = DateTimeOffset.UtcNow;
-        var token = await IssueAccountTokenAsync(db, user, "Invite", TimeSpan.FromHours(48), ct);
+        var token = CreateAccountToken(db, user, "Invite", TimeSpan.FromHours(48));
         var link = $"{emailOptions.Value.PublicWebUrl.TrimEnd('/')}/accept-invite?token={Uri.EscapeDataString(token)}";
-        try { await email.SendAsync(user.Email, "You are invited to SignalDesk", $"Set your password within 48 hours to activate your account:\n\n{link}", ct); }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Net.Mail.SmtpException)
-        {
-            logger.LogError(ex, "Unable to resend invitation for user {UserId}.", user.Id);
-            return Results.Problem("Email delivery failed. Verify SMTP configuration and try again.", statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
+        QueueAccountEmail(db, user, protection, "Invite", user.Email, "You are invited to SignalDesk",
+            $"Set your password within 48 hours to activate your account:\n\n{link}");
+        await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
 

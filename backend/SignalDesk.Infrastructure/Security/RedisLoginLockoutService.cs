@@ -12,12 +12,14 @@ public sealed class RedisLoginLockoutService : ILoginLockoutService, IDisposable
     private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
 
     private readonly ILogger<RedisLoginLockoutService> _logger;
+    private readonly bool _requireRedis;
     private readonly Lazy<ConnectionMultiplexer?> _lazyConnection;
     private readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Expiry)> _memoryFallback = new();
 
-    public RedisLoginLockoutService(IConfiguration configuration, ILogger<RedisLoginLockoutService> logger)
+    public RedisLoginLockoutService(IConfiguration configuration, ILogger<RedisLoginLockoutService> logger, bool requireRedis = false)
     {
         _logger = logger;
+        _requireRedis = requireRedis;
         _lazyConnection = new Lazy<ConnectionMultiplexer?>(() =>
         {
             var connectionString = configuration.GetConnectionString("Redis");
@@ -53,10 +55,14 @@ public sealed class RedisLoginLockoutService : ILoginLockoutService, IDisposable
                 }
                 return false;
             }
+            if (_requireRedis)
+                throw new InvalidOperationException("Redis is required for distributed login lockout but is unavailable.");
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Redis error checking lockout for {Key}; checking fallback", key);
+            if (_requireRedis)
+                throw new InvalidOperationException("Redis is required for distributed login lockout but is unavailable.", ex);
         }
 
         // Memory fallback
@@ -86,10 +92,14 @@ public sealed class RedisLoginLockoutService : ILoginLockoutService, IDisposable
                 }
                 return count;
             }
+            if (_requireRedis)
+                throw new InvalidOperationException("Redis is required for distributed login lockout but is unavailable.");
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Redis error recording failed attempt for {Key}; updating memory fallback", key);
+            if (_requireRedis)
+                throw new InvalidOperationException("Redis is required for distributed login lockout but is unavailable.", ex);
         }
 
         // Memory fallback
@@ -114,10 +124,16 @@ public sealed class RedisLoginLockoutService : ILoginLockoutService, IDisposable
                 var db = multiplexer.GetDatabase();
                 await db.KeyDeleteAsync(key);
             }
+            else if (_requireRedis)
+            {
+                throw new InvalidOperationException("Redis is required for distributed login lockout but is unavailable.");
+            }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Redis error resetting attempts for {Key}", key);
+            if (_requireRedis)
+                throw new InvalidOperationException("Redis is required for distributed login lockout but is unavailable.", ex);
         }
 
         _memoryFallback.TryRemove(key, out _);

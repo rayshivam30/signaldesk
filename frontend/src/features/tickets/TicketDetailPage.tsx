@@ -98,23 +98,23 @@ export function TicketDetailPage() {
 
   return (
     <AppLayout connectionState={connectionState} onlineAgentCount={onlineAgentCount}>
-      <div className="sd-style-16b72716">
+      <div className="ticket-detail-layout">
         {/* Main Panel */}
-        <div className="sd-style-e70369ad">
+        <div className="ticket-detail-main">
           {/* Header */}
-          <div className="sd-style-345e4f7c">
-            <div className="sd-style-72666213">
-              <button onClick={() => navigate('/tickets')} className="sd-style-0abc4bc8">
+          <div className="ticket-detail-header">
+            <div className="ticket-heading-line">
+              <button onClick={() => navigate('/tickets')} className="ticket-back-button">
                 ←
               </button>
-              <span className="sd-style-774a48a2">#{ticket.ticketNumber}</span>
+              <span className="ticket-number">#{ticket.ticketNumber}</span>
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
-            <h1 className="sd-style-d1d8f02b">
+            <h1 className="ticket-detail-subject">
               {ticket.subject}
             </h1>
-            <p className="sd-style-c767495b">
+            <p className="ticket-description">
               {ticket.customerName} · {ticket.customerEmail} · {timeAgo(ticket.createdAt)}
             </p>
           </div>
@@ -138,7 +138,7 @@ export function TicketDetailPage() {
           )}
 
           {/* Action bar */}
-          <div className="sd-style-4cecbfe9">
+          <div className="ticket-toolbar">
             {canStart && (
               <Button id="btn-start" size="sm" variant="secondary" loading={startWork.isPending}
                 onClick={() => startWork.mutate()}>
@@ -168,7 +168,7 @@ export function TicketDetailPage() {
           </div>
 
           {/* Conversation */}
-          <div className="sd-style-711b9b42">
+          <div className="ticket-conversation">
             {/* Original description */}
             <MessageBubble
               type="CustomerMessage"
@@ -193,20 +193,20 @@ export function TicketDetailPage() {
 
           {/* Reply composer */}
           {canReply && (
-            <div className="sd-style-3a26224d">
-              <div className="sd-style-1e9ecf14">
+            <div className="ticket-reply-composer">
+              <div className="ticket-message-mode-toggle">
                 {[
                   { v: 'AgentReply' as MessageType, label: '💬 Reply to Customer' },
                   { v: 'InternalNote' as MessageType, label: '🔒 Internal Note' },
                 ].map(({ v, label }) => (
                   <button key={v} onClick={() => setMsgType(v)} aria-pressed={msgType === v}
-                    className={`sd-style-7f29acb9 message-mode${msgType === v ? ' active' : ''}`}>
+                    className={`ticket-message-mode-button message-mode${msgType === v ? ' active' : ''}`}>
                     {label}
                   </button>
                 ))}
               </div>
 
-              {msgError && <p className="sd-style-9829e994">{msgError}</p>}
+              {msgError && <p className="ticket-message-error">{msgError}</p>}
 
               <TextArea
                 id="reply-body"
@@ -216,7 +216,7 @@ export function TicketDetailPage() {
                 rows={3}
               />
               {typingAgent && <p className="ticket-typing-indicator" aria-live="polite">{typingAgent} is typing…</p>}
-              <div className="sd-style-879cf094">
+              <div className="ticket-reply-actions">
                 <Button id="send-reply"
                   loading={addMessage.isPending}
                   disabled={!replyBody.trim()}
@@ -317,17 +317,17 @@ function MessageBubble({ type, senderName, body, timestamp, isFirst }: MsgProps)
   const isAgent = type === 'AgentReply'
 
   return (
-    <div className={`sd-style-b6a095aa message-row${isAgent ? ' agent' : ''}`}>
-      <div className="sd-style-015a5e7f">
+    <div className={`ticket-message-row message-row${isAgent ? ' agent' : ''}`}>
+      <div className="ticket-message-meta">
         <Avatar name={senderName} size={26} />
-        <span className="sd-style-d62f6019">{senderName}</span>
-        {isFirst && <span className="sd-style-e778be56">Original request</span>}
+        <span className="ticket-message-sender">{senderName}</span>
+        {isFirst && <span className="ticket-message-origin">Original request</span>}
         {isInternal && (
-          <span className="sd-style-09d595d7">🔒 Internal</span>
+          <span className="internal-note-badge">🔒 Internal</span>
         )}
-        <span className="sd-style-5e9b512e">{formatDateTime(timestamp)}</span>
+        <span className="ticket-message-time">{formatDateTime(timestamp)}</span>
       </div>
-      <div className={`sd-style-65c693c3 message-content${isInternal ? ' internal' : isAgent ? ' agent' : ' customer'}`}>
+      <div className={`ticket-message-content message-content${isInternal ? ' internal' : isAgent ? ' agent' : ' customer'}`}>
         {body}
       </div>
     </div>
@@ -339,7 +339,7 @@ function MessageBubble({ type, senderName, body, timestamp, isFirst }: MsgProps)
 function TicketSidebar({ ticket }: { ticket: TicketDto }) {
   const timezone = useOrgStore(state => state.timezone)
   return (
-    <div className="sd-style-843617bb">
+    <div className="ticket-sidebar">
       {/* Details */}
       <Section title="Details">
         <DetailRow label="Customer" value={ticket.customerName} />
@@ -371,8 +371,8 @@ function TicketSidebar({ ticket }: { ticket: TicketDto }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="sd-style-47c6283f">{title}</p>
-      <div className="sd-style-14b4b58a">
+      <p className="sidebar-section-title">{title}</p>
+      <div className="sidebar-section-content">
         {children}
       </div>
     </div>
@@ -381,9 +381,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="sd-style-51dc5bea">
-      <span className="sd-style-5cf8da51">{label}</span>
-      <span className="sd-style-ea580ce1">{value}</span>
+    <div className="detail-row">
+      <span className="detail-row-label">{label}</span>
+      <span className="detail-row-value">{value}</span>
     </div>
   )
 }
@@ -399,9 +399,9 @@ function SlaRow({ label, deadline, met, timezone }: { label: string; deadline: s
   const slaState = met ? 'met' : breached ? 'breached' : 'pending'
 
   return (
-    <div className="sd-style-51dc5bea">
-      <span className="sd-style-5872de20">{label}</span>
-      <span data-sla-state={slaState} className="sd-style-eed0f8fb sla-status">
+    <div className="detail-row">
+      <span className="sla-label">{label}</span>
+      <span data-sla-state={slaState} className="sla-state sla-status">
         {met ? '✓ Met' : breached ? '✗ Breached' : formatDateTimeInZone(deadline, timezone)}
       </span>
     </div>
@@ -430,8 +430,8 @@ function ResolveModal({ open, onClose, ticketId, onSuccess, onConflict }: { open
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button variant="outline" size="sm" loading={resolve.isPending} onClick={() => resolve.mutate()}>Resolve</Button>
       </>}>
-      <div className="sd-style-2c54f9d8">
-        {error && <p className="sd-style-e29953df">{error}</p>}
+      <div className="form-stack">
+        {error && <p className="form-error">{error}</p>}
         <Input id="resolve-category" label="Resolution Category" value={category}
           onChange={e => setCategory(e.target.value)} placeholder="e.g. Bug Fixed, User Error, Escalated" required />
         <TextArea id="resolve-notes" label="Resolution Notes" value={notes}
@@ -460,8 +460,8 @@ function EscalateModal({ open, onClose, ticketId, onSuccess, onConflict }: { ope
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button variant="danger" size="sm" loading={escalate.isPending} onClick={() => escalate.mutate()}>Escalate</Button>
       </>}>
-      <div className="sd-style-2c54f9d8">
-        {error && <p className="sd-style-e29953df">{error}</p>}
+      <div className="form-stack">
+        {error && <p className="form-error">{error}</p>}
         <TextArea id="escalate-reason" label="Reason for Escalation" value={reason}
           onChange={e => setReason(e.target.value)} placeholder="Describe why this needs escalation…" rows={4} />
       </div>
@@ -488,8 +488,8 @@ function ReopenModal({ open, onClose, ticketId, onSuccess, onConflict }: { open:
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" loading={reopen.isPending} onClick={() => reopen.mutate()}>Reopen</Button>
       </>}>
-      <div className="sd-style-2c54f9d8">
-        {error && <p className="sd-style-e29953df">{error}</p>}
+      <div className="form-stack">
+        {error && <p className="form-error">{error}</p>}
         <TextArea id="reopen-reason" label="Reason for Reopening" value={reason}
           onChange={e => setReason(e.target.value)} placeholder="Why is the customer reopening this ticket?" rows={3} />
       </div>
@@ -528,13 +528,13 @@ function AssignModal({ open, onClose, ticketId, onSuccess, onConflict }: { open:
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" loading={assign.isPending} disabled={assign.isPending || usersLoading || (!agentId && !teamId)} onClick={() => assign.mutate()}>Assign</Button>
       </>}>
-      <div className="sd-style-2c54f9d8">
-        {error && <p className="sd-style-e29953df">{error}</p>}
+      <div className="form-stack">
+        {error && <p className="form-error">{error}</p>}
         <Select label="Assign to Agent" value={agentId} onChange={setAgentId}
           options={agentOptions} placeholder="— No agent —" />
         <Select label="Assign to Team" value={teamId} onChange={setTeamId}
           options={teamOptions} placeholder="— No team —" />
-        <p className="sd-style-bd69e921">
+        <p className="field-hint">
           You can assign an agent, a team, or both.
         </p>
       </div>

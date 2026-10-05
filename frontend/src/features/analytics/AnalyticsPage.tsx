@@ -20,7 +20,7 @@ export function AnalyticsPage() {
 
   return (
     <AppLayout>
-      <div className="sd-style-2fb15b9f">
+      <div className="page-container">
         <PageHeader title="Analytics" subtitle="Ticket volume, SLA performance, and current agent workload over the last 30 days." />
         {query.isLoading && <PageSpinner />}
         {query.isError && <ErrorState message="Analytics could not be loaded." onRetry={() => { void query.refetch() }} />}

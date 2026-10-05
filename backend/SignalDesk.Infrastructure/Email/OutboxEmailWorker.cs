@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -54,10 +55,12 @@ public sealed class OutboxEmailWorker : BackgroundService
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+        var protection = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
 
         var messages = await db.OutboxMessages
             .IgnoreQueryFilters()
-            .Where(m => m.EventType == "TicketReplyEmailRequested" && m.Status == "Pending" && m.RetryCount < MaxRetries)
+            .Where(m => (m.EventType == "TicketReplyEmailRequested" || m.EventType == "AccountEmailRequested") &&
+                        m.Status == "Pending" && m.RetryCount < MaxRetries)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
             .ToListAsync(cancellationToken);
@@ -68,24 +71,26 @@ public sealed class OutboxEmailWorker : BackgroundService
         {
             try
             {
-                var payload = JsonSerializer.Deserialize<TicketReplyEmailPayload>(message.PayloadJson);
-                if (payload is null || string.IsNullOrWhiteSpace(payload.RecipientEmail))
+                var (recipient, subject, body) = message.EventType switch
+                {
+                    "TicketReplyEmailRequested" => BuildTicketReplyEmail(message.PayloadJson),
+                    "AccountEmailRequested" => BuildAccountEmail(message.PayloadJson, protection),
+                    _ => (null, null, null)
+                };
+                if (string.IsNullOrWhiteSpace(recipient) || string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(body))
                 {
                     message.Status = "Failed";
                     message.ErrorMessage = "Invalid or empty email payload";
                     continue;
                 }
 
-                var emailSubject = $"New reply on SignalDesk ticket #{payload.TicketNumber}";
-                var emailBody = $"There is a new reply on '{payload.Subject}':\n\n{payload.Body}\n\nSign in to your customer portal to respond.";
-
-                await emailSender.SendAsync(payload.RecipientEmail, emailSubject, emailBody, cancellationToken);
+                await emailSender.SendAsync(recipient, subject, body, cancellationToken);
 
                 message.Status = "Processed";
                 message.ProcessedAt = DateTimeOffset.UtcNow;
                 message.ErrorMessage = null;
                 _logger.LogInformation("Successfully sent reply email for outbox message {MessageId} to {Recipient}",
-                    message.Id, payload.RecipientEmail);
+                    message.Id, recipient);
             }
             catch (Exception ex)
             {
@@ -105,7 +110,7 @@ public sealed class OutboxEmailWorker : BackgroundService
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveOutboxChangesAsync(cancellationToken);
     }
 
     private sealed record TicketReplyEmailPayload(
@@ -114,4 +119,28 @@ public sealed class OutboxEmailWorker : BackgroundService
         string Subject,
         string RecipientEmail,
         string Body);
+
+    private static (string? Recipient, string? Subject, string? Body) BuildTicketReplyEmail(string payloadJson)
+    {
+        var payload = JsonSerializer.Deserialize<TicketReplyEmailPayload>(payloadJson);
+        return payload is null
+            ? (null, null, null)
+            : (payload.RecipientEmail,
+                $"New reply on SignalDesk ticket #{payload.TicketNumber}",
+                $"There is a new reply on '{payload.Subject}':\n\n{payload.Body}\n\nSign in to your customer portal to respond.");
+    }
+
+    private sealed record AccountEmailPayload(string RecipientEmail, string Subject, string Body);
+
+    private static (string? Recipient, string? Subject, string? Body) BuildAccountEmail(
+        string payloadJson, IDataProtectionProvider protection)
+    {
+        var protectedPayload = JsonSerializer.Deserialize<string>(payloadJson);
+        if (string.IsNullOrWhiteSpace(protectedPayload)) return (null, null, null);
+        var json = protection.CreateProtector("SignalDesk.AccountEmailOutbox.v1").Unprotect(protectedPayload);
+        var payload = JsonSerializer.Deserialize<AccountEmailPayload>(json);
+        return payload is null
+            ? (null, null, null)
+            : (payload.RecipientEmail, payload.Subject, payload.Body);
+    }
 }

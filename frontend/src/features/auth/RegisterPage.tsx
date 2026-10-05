@@ -54,17 +54,17 @@ export function RegisterPage() {
 
   return (
     <AuthShell>
-      <form onSubmit={handleSubmit} className="sd-style-2c54f9d8">
-        <div className="sd-style-503830bf">
-          <div className="sd-style-c8b18d79">📡</div>
-          <h1 className="sd-style-229f723c">Create your organization</h1>
-          <p className="sd-style-8f916b9d">
+      <form onSubmit={handleSubmit} className="form-stack">
+        <div className="auth-logo">
+          <div className="auth-logo-icon">📡</div>
+          <h1 className="auth-title gradient-text">Create your organization</h1>
+          <p className="auth-subtitle">
             Set up SignalDesk for your team
           </p>
         </div>
 
         {error && (
-          <div className="sd-style-2b86b4e2">{error}</div>
+          <div className="auth-error">{error}</div>
         )}
 
         <Input id="reg-org-name" label="Organization Name" value={form.organizationName}
@@ -78,7 +78,7 @@ export function RegisterPage() {
           hint="Used to identify your workspace (lowercase, hyphens only)"
           required />
 
-        <div className="sd-style-82da4bbe">
+        <div className="auth-two-col">
           <Input id="reg-full-name" label="Your Name" value={form.fullName}
             onChange={(e) => handleChange('fullName', e.target.value)}
             placeholder="Jane Smith" required />
@@ -93,13 +93,13 @@ export function RegisterPage() {
           hint="Between 12 and 128 characters"
           required />
 
-        <Button id="reg-submit" type="submit" loading={loading} size="lg" className="sd-style-8b804706">
+        <Button id="reg-submit" type="submit" loading={loading} size="lg" className="w-full">
           Create Organization
         </Button>
 
-        <p className="sd-style-996aad97">
+        <p className="auth-footer-text">
           Already have an account?{' '}
-          <Link to="/login" className="sd-style-64ac89c9">Sign in</Link>
+          <Link to="/login" className="auth-link">Sign in</Link>
         </p>
       </form>
     </AuthShell>

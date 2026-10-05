@@ -30,4 +30,17 @@ public sealed class LoginLockoutServiceTests
         await service.ResetAttemptsAsync(orgId, key);
         Assert.False(await service.IsLockedOutAsync(orgId, key));
     }
+
+    [Fact]
+    public async Task RequireRedis_FailsClosedWhenDistributedStoreIsMissing()
+    {
+        var config = new ConfigurationBuilder().Build();
+        using var service = new RedisLoginLockoutService(
+            config, NullLogger<RedisLoginLockoutService>.Instance, requireRedis: true);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.IsLockedOutAsync(Guid.NewGuid(), "subject"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RecordFailedAttemptAsync(Guid.NewGuid(), "subject"));
+    }
 }

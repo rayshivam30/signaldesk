@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using SignalDesk.Application.Common.Interfaces;
 using SignalDesk.Api.Endpoints;
 
 namespace SignalDesk.Tests;
@@ -11,6 +13,8 @@ public sealed class OrganizationSettingsEndpointContractTests
     public void OrganizationSettingsRoutes_RequireSupportStaffAndNeverAllowAnonymous()
     {
         var builder = WebApplication.CreateBuilder();
+        builder.Services.AddTransient<IApplicationDbContext>(_ => throw new NotSupportedException());
+        builder.Services.AddTransient<ITenantContext>(_ => throw new NotSupportedException());
         using var app = builder.Build();
         app.MapOrganizationSettingsEndpoints();
 

@@ -53,3 +53,16 @@ test('ticket detail meets WCAG 2.1 A/AA automated checks', async ({ page }) => {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(results.violations).toEqual([])
 })
+
+test('customer portal meets WCAG 2.1 A/AA automated checks on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript((portalUser) => {
+    localStorage.setItem('sd_user', JSON.stringify(portalUser))
+  }, { ...user, role: 'Customer', fullName: 'Casey Customer' })
+  await page.route('**/api/v1/portal/tickets', route => route.fulfill({ json: { data: [] } }))
+  await page.route('**/api/v1/auth/logout', route => route.fulfill({ status: 204 }))
+  await page.goto('/portal')
+  await expect(page.getByRole('heading', { name: 'Your support requests' })).toBeVisible()
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(results.violations).toEqual([])
+})

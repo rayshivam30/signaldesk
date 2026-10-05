@@ -41,7 +41,12 @@ public static class DependencyInjection
 
         services.Configure<SmtpEmailOptions>(configuration.GetSection(SmtpEmailOptions.SectionName));
         services.AddTransient<IEmailSender, SmtpEmailSender>();
-        services.AddSingleton<ILoginLockoutService, SignalDesk.Infrastructure.Security.RedisLoginLockoutService>();
+        services.AddSingleton<ILoginLockoutService>(serviceProvider => new SignalDesk.Infrastructure.Security.RedisLoginLockoutService(
+            configuration,
+            serviceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SignalDesk.Infrastructure.Security.RedisLoginLockoutService>>(),
+            requireRedis: !string.Equals(
+                serviceProvider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>().EnvironmentName,
+                "Development", StringComparison.OrdinalIgnoreCase)));
 
         // Outbox service (used by command handlers to enqueue domain events)
         services.AddScoped<IOutboxService, OutboxService>();

@@ -54,9 +54,9 @@ export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="sd-style-ae1f6892">
+    <form onSubmit={handleSubmit} className="form-stack-relaxed">
       {error && (
-        <div className="sd-style-5922d3dd">{error}</div>
+        <div className="form-error">{error}</div>
       )}
 
       <Select
@@ -80,7 +80,7 @@ export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
       <Select label="Priority" value={priority} onChange={(v) => { setPriority(v as TicketPriority); rotateRequestKey() }}
         options={PRIORITY_OPTIONS} />
 
-      <Button id="ticket-submit" type="submit" loading={loading} className="sd-style-0466783d">
+      <Button id="ticket-submit" type="submit" loading={loading} className="w-full">
         Create Ticket
       </Button>
     </form>

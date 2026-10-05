@@ -250,7 +250,7 @@ resource frontend 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [{
         name: 'signaldesk-frontend'
         image: frontendImage
-        resources: { cpu: 0.25, memory: '0.5Gi' }
+        resources: { cpu: json('0.25'), memory: '0.5Gi' }
         env: [{ name: 'API_UPSTREAM', value: apiName }]
       }]
       scale: { minReplicas: 1, maxReplicas: 2 }

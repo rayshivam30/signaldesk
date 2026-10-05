@@ -75,7 +75,7 @@ jobs:
         env:
           ASPNETCORE_ENVIRONMENT: Production
           Authentication__Jwt__SigningKey: ${{ secrets.PROD_JWT_SIGNING_KEY }}
-          ConnectionStrings__Postgres: ${{ secrets.PROD_POSTGRES_CONNECTION }}
+          ConnectionStrings__Postgres: ${{ secrets.PROD_POSTGRES_MIGRATION_CONNECTION }}
           ConnectionStrings__Redis: ${{ secrets.PROD_REDIS_CONNECTION }}
           RabbitMQ__Host: ${{ secrets.PROD_RABBITMQ_HOST }}
           RabbitMQ__Port: ${{ secrets.PROD_RABBITMQ_PORT }}
@@ -83,6 +83,10 @@ jobs:
           RabbitMQ__Password: ${{ secrets.PROD_RABBITMQ_PASSWORD }}
           OpenSearch__Url: ${{ secrets.PROD_OPENSEARCH_URL }}
         run: |
+          if [ -z "$ConnectionStrings__Postgres" ]; then
+            echo "PROD_POSTGRES_MIGRATION_CONNECTION must be configured" >&2
+            exit 1
+          fi
           dotnet restore backend/SignalDesk.Api/SignalDesk.Api.csproj
           dotnet ef database update \
             --project backend/SignalDesk.Infrastructure \
@@ -126,7 +130,7 @@ jobs:
           LOCATION: ${{ inputs.location }}
           GHCR_USER: ${{ github.actor }}
           GHCR_PASSWORD: ${{ secrets.PROD_GHCR_READ_TOKEN }}
-          POSTGRES_CONNECTION: ${{ secrets.PROD_POSTGRES_CONNECTION }}
+          POSTGRES_CONNECTION: ${{ secrets.PROD_POSTGRES_RUNTIME_CONNECTION }}
           REDIS_CONNECTION: ${{ secrets.PROD_REDIS_CONNECTION }}
           RABBIT_HOST: ${{ secrets.PROD_RABBITMQ_HOST }}
           RABBIT_PORT: ${{ secrets.PROD_RABBITMQ_PORT }}
@@ -140,22 +144,29 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.PROD_SMTP_PASSWORD }}
           SMTP_FROM_ADDRESS: ${{ secrets.PROD_SMTP_FROM_ADDRESS }}
           INBOUND_EMAIL_SECRET: ${{ secrets.PROD_INBOUND_EMAIL_SHARED_SECRET }}
+          OTEL_ENDPOINT: ${{ vars.PROD_OTEL_EXPORTER_OTLP_ENDPOINT }}
         run: |
+          if [ -z "$POSTGRES_CONNECTION" ]; then
+            echo "PROD_POSTGRES_RUNTIME_CONNECTION must be configured" >&2
+            exit 1
+          fi
           az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
           deployment=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
             --template-file infrastructure/azure/application.bicep \
             --parameters location="$LOCATION" apiImage="$API_IMAGE" frontendImage="$FRONTEND_IMAGE" \
               environmentName='signaldesk-production' aspnetcoreEnvironment='Production' \
-              apiAppName='signaldesk-api-production' frontendAppName='signaldesk-frontend-production' \
+              apiAppName='signaldesk-api-production' frontendAppName='signaldesk-frontend-production' workerAppName='signaldesk-worker-production' \
               ghcrUsername="$GHCR_USER" ghcrPassword="$GHCR_PASSWORD" \
               postgresConnection="$POSTGRES_CONNECTION" redisConnection="$REDIS_CONNECTION" \
               rabbitHost="$RABBIT_HOST" rabbitPort="${RABBIT_PORT:-5672}" rabbitUsername="$RABBIT_USERNAME" rabbitPassword="$RABBIT_PASSWORD" \
               openSearchUrl="$OPENSEARCH_URL" jwtSigningKey="$JWT_SIGNING_KEY" \
               smtpHost="$SMTP_HOST" smtpPort="${SMTP_PORT:-587}" smtpUsername="$SMTP_USERNAME" smtpPassword="$SMTP_PASSWORD" \
               smtpFromAddress="$SMTP_FROM_ADDRESS" inboundEmailSharedSecret="$INBOUND_EMAIL_SECRET" \
+              otelEndpoint="${OTEL_ENDPOINT:-}" \
             --query properties.outputs --output json)
           frontend_url=$(echo "$deployment" | jq -r '.frontendUrl.value')
+          echo "FRONTEND_URL=$frontend_url" >> "$GITHUB_ENV"
           az containerapp update --name signaldesk-api-production --resource-group "$RESOURCE_GROUP" \
             --set-env-vars "Cors__AllowedOrigins__0=$frontend_url" "Email__Smtp__PublicWebUrl=$frontend_url" --output none
           echo "### ✅ Production deployed" >> "$GITHUB_STEP_SUMMARY"
@@ -165,12 +176,8 @@ jobs:
       # ── Smoke test ───────────────────────────────────────────────────────────
       - name: Smoke-test production health endpoint
         run: |
-          api_url=$(az containerapp show \
-            --name signaldesk-api-production \
-            --resource-group "${{ inputs.resource_group }}" \
-            --query properties.configuration.ingress.fqdn --output tsv)
           for attempt in {1..12}; do
-            status=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://$api_url/health")
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$FRONTEND_URL/health")
             if [ "$status" = "200" ]; then
               echo "Health check passed (HTTP $status)" >> "$GITHUB_STEP_SUMMARY"
               exit 0

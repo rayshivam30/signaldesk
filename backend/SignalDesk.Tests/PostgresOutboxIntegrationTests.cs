@@ -48,7 +48,7 @@ public sealed class PostgresOutboxIntegrationTests
     }
 
     [PostgresFact]
-    public async Task ConcurrentOutboxClaims_SkipRowsLockedByAnotherWorker()
+    public async Task ConcurrentOutboxLeases_ClaimDistinctRowsWithoutHoldingLocks()
     {
         var connectionString = Environment.GetEnvironmentVariable("SIGNALDESK_TEST_POSTGRES")!;
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -58,13 +58,18 @@ public sealed class PostgresOutboxIntegrationTests
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
+        var organization = new Organization { Name = "Concurrent claim test", Slug = $"claim-{Guid.NewGuid():N}" };
 
-        await using (var seedDb = new ApplicationDbContext(options, new TenantContext()))
+        var tenantContext = new TenantContext();
+        await using (var seedDb = new ApplicationDbContext(options, tenantContext))
         {
             await seedDb.Database.MigrateAsync();
+            seedDb.Organizations.Add(organization);
+            await seedDb.SaveChangesAsync();
+            tenantContext.SetTenant(organization.Id);
             seedDb.OutboxMessages.AddRange(
-                CreatePendingMessage(firstId, now),
-                CreatePendingMessage(secondId, now.AddSeconds(1)));
+                CreatePendingMessage(firstId, organization.Id, now),
+                CreatePendingMessage(secondId, organization.Id, now.AddSeconds(1)));
             await seedDb.SaveChangesAsync();
         }
 
@@ -72,31 +77,35 @@ public sealed class PostgresOutboxIntegrationTests
         {
             await using var firstWorkerDb = new ApplicationDbContext(options, new TenantContext());
             await using var secondWorkerDb = new ApplicationDbContext(options, new TenantContext());
-            await using var firstTransaction = await firstWorkerDb.Database.BeginTransactionAsync();
-            await using var secondTransaction = await secondWorkerDb.Database.BeginTransactionAsync();
 
-            var firstClaim = await ClaimNextOutboxRowAsync(firstWorkerDb);
-            var secondClaim = await ClaimNextOutboxRowAsync(secondWorkerDb);
+            var firstToken = Guid.NewGuid();
+            var secondToken = Guid.NewGuid();
+            var firstClaim = await OutboxLeaseService.ClaimPendingBatchAsync(
+                firstWorkerDb, firstToken, 1, 3, emailEvents: false, CancellationToken.None, eventType: "LeaseIntegrationTest");
+            var secondClaim = await OutboxLeaseService.ClaimPendingBatchAsync(
+                secondWorkerDb, secondToken, 1, 3, emailEvents: false, CancellationToken.None, eventType: "LeaseIntegrationTest");
 
-            Assert.Equal(firstId, Assert.Single(firstClaim));
-            Assert.Equal(secondId, Assert.Single(secondClaim));
-
-            await firstTransaction.RollbackAsync();
-            await secondTransaction.RollbackAsync();
+            Assert.Equal(firstId, Assert.Single(firstClaim).Id);
+            Assert.Equal(secondId, Assert.Single(secondClaim).Id);
+            Assert.Equal(firstToken, firstClaim[0].ClaimToken);
+            Assert.Equal(secondToken, secondClaim[0].ClaimToken);
+            Assert.NotNull(firstClaim[0].LeaseExpiresAt);
         }
         finally
         {
             await using var cleanupDb = new ApplicationDbContext(options, new TenantContext());
             await cleanupDb.Database.ExecuteSqlInterpolatedAsync(
                 $"DELETE FROM outbox_messages WHERE \"Id\" IN ({firstId}, {secondId})");
+            await cleanupDb.Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM organizations WHERE \"Id\" = {organization.Id}");
         }
     }
 
-    private static OutboxMessage CreatePendingMessage(Guid id, DateTimeOffset createdAt) => new()
+    private static OutboxMessage CreatePendingMessage(Guid id, Guid organizationId, DateTimeOffset createdAt) => new()
     {
         Id = id,
-        OrganizationId = Guid.NewGuid(),
-        EventType = "TicketCreated",
+        OrganizationId = organizationId,
+        EventType = "LeaseIntegrationTest",
         AggregateType = "Ticket",
         AggregateId = Guid.NewGuid().ToString(),
         CorrelationId = Guid.NewGuid().ToString(),
@@ -105,14 +114,6 @@ public sealed class PostgresOutboxIntegrationTests
         CreatedAt = createdAt
     };
 
-    private static Task<List<Guid>> ClaimNextOutboxRowAsync(ApplicationDbContext db) =>
-        db.Database.SqlQuery<Guid>($"""
-            SELECT "Id" AS "Value" FROM outbox_messages
-            WHERE "Status" = 'Pending'
-            ORDER BY "CreatedAt"
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
-            """).ToListAsync();
 }
 
 public sealed class PostgresFactAttribute : FactAttribute

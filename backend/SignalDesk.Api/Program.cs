@@ -68,7 +68,9 @@ try
     // Add Application & Infrastructure layers
     builder.Services.AddSignalDeskApplication();
     builder.Services.AddSignalDeskInfrastructure(builder.Configuration);
-    builder.Services.AddHostedService<DependencyHealthMetricsService>();
+    if (builder.Configuration.GetValue("BackgroundWorkers:Enabled", true))
+        builder.Services.AddHostedService<DependencyHealthMetricsService>();
+
     builder.Services.AddOpenTelemetry()
         .ConfigureResource(resource => resource.AddService(serviceName, serviceVersion: "1.0.0"))
         .WithTracing(tracing =>
@@ -206,6 +208,10 @@ try
     // Global RFC 7807 Error Handling
     app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 
+    // Nginx normalizes the ACA-provided rightmost client address and overwrites
+    // this header; the API is reachable only through internal ACA ingress.
+    app.UseMiddleware<ClientAddressMiddleware>();
+
     // Correlation is established before request logging and response handling.
     app.UseMiddleware<CorrelationIdMiddleware>();
     app.UseMiddleware<SecurityHeadersMiddleware>();
@@ -276,6 +282,24 @@ try
 
             await context.Response.WriteAsync(
                 JsonSerializer.Serialize(response, new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }).AllowAnonymous();
+
+    // A summary-only endpoint is safe to expose through the public frontend
+    // proxy and avoids disclosing dependency names and timing details.
+    app.MapHealthChecks("/health/ready", new HealthCheckOptions
+    {
+        Predicate = _ => true,
+        ResultStatusCodes =
+        {
+            [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy] = StatusCodes.Status200OK,
+            [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded] = StatusCodes.Status207MultiStatus,
+            [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+        },
+        ResponseWriter = (context, report) =>
+        {
+            context.Response.ContentType = "application/json";
+            return context.Response.WriteAsJsonAsync(new { status = report.Status.ToString() });
         }
     }).AllowAnonymous();
 

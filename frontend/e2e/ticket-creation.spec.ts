@@ -30,7 +30,6 @@ async function openTicketQueue(page: import('@playwright/test').Page, failCreate
   let submittedBody: Record<string, unknown> | undefined
   let created = false
   await page.addInitScript(() => {
-    localStorage.setItem('sd_token', 'e2e-token')
     localStorage.setItem('sd_user', JSON.stringify({
       id: '44444444-4444-4444-8444-444444444444',
       organizationId: '33333333-3333-4333-8333-333333333333',
@@ -39,8 +38,13 @@ async function openTicketQueue(page: import('@playwright/test').Page, failCreate
       role: 'SupportAgent',
       status: 'Active',
     }))
+    localStorage.setItem('sd_expires', new Date(Date.now() + 30 * 60 * 1000).toISOString())
   })
 
+  await page.route('**/api/v1/organization/settings', route =>
+    route.fulfill({ json: { name: 'Test Org', timezone: 'UTC' } }))
+  await page.route('**/api/v1/auth/refresh', route =>
+    route.fulfill({ json: { expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() } }))
   await page.route('**/api/v1/tickets**', async (route) => {
     if (route.request().method() === 'POST') {
       submittedBody = route.request().postDataJSON() as Record<string, unknown>

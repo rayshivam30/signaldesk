@@ -18,6 +18,7 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        var backgroundWorkersEnabled = configuration.GetValue("BackgroundWorkers:Enabled", true);
         var postgresConnection =
             configuration.GetConnectionString("Postgres");
 
@@ -55,11 +56,15 @@ public static class DependencyInjection
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         services.AddSingleton<IMessageBroker, RabbitMqMessageBroker>();
 
-        // Outbox publisher background service
+        // Register workers only in the dedicated worker deployment. Local
+        // development and Compose keep the default enabled behavior.
         services.Configure<OutboxPublisherOptions>(
             configuration.GetSection(OutboxPublisherOptions.SectionName));
-        services.AddHostedService<OutboxPublisherService>();
-        services.AddHostedService<SignalDesk.Infrastructure.Email.OutboxEmailWorker>();
+        if (backgroundWorkersEnabled)
+        {
+            services.AddHostedService<OutboxPublisherService>();
+            services.AddHostedService<SignalDesk.Infrastructure.Email.OutboxEmailWorker>();
+        }
 
         // AI Analysis Service (OpenAI-compatible provider)
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
@@ -69,9 +74,12 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(timeout);
         });
 
-        // AI Triage Worker (subscribes to TicketCreated from RabbitMQ)
-        services.AddHostedService<AiTriageWorker>();
-        services.AddHostedService<KnowledgeIndexingWorker>();
+        if (backgroundWorkersEnabled)
+        {
+            // AI Triage Worker (subscribes to TicketCreated from RabbitMQ)
+            services.AddHostedService<AiTriageWorker>();
+            services.AddHostedService<KnowledgeIndexingWorker>();
+        }
 
         // Embedding Service (OpenAI text-embedding-3-small)
         services.AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(client =>
@@ -90,15 +98,18 @@ public static class DependencyInjection
             });
 
         services.AddScoped<ITicketSearchService, OpenSearchTicketSearchService>();
-        services.AddHostedService<OpenSearchTicketIndexWorker>();
+        if (backgroundWorkersEnabled)
+            services.AddHostedService<OpenSearchTicketIndexWorker>();
 
         services.Configure<SlaPolicyOptions>(configuration.GetSection(SlaPolicyOptions.SectionName));
         services.AddScoped<ISlaPolicyService, ConfiguredSlaPolicyService>();
         services.Configure<SlaMonitorOptions>(configuration.GetSection(SlaMonitorOptions.SectionName));
         services.Configure<AutoCloseOptions>(configuration.GetSection(AutoCloseOptions.SectionName));
-        services.AddHostedService<AutoCloseWorker>();
+        if (backgroundWorkersEnabled)
+            services.AddHostedService<AutoCloseWorker>();
         services.AddScoped<INotificationDispatcher, OutboxNotificationDispatcher>();
-        services.AddHostedService<SlaMonitorWorker>();
+        if (backgroundWorkersEnabled)
+            services.AddHostedService<SlaMonitorWorker>();
 
         services.AddSingleton(sp =>
         {

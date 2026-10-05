@@ -5,8 +5,9 @@
 Every pull request runs the backend restore/build/tests, verifies that the EF
 model matches its migrations, builds a self-contained Linux migration bundle,
 and runs frontend dependency audit, lint, build, and browser journeys. The API
-and hosted background workers are built as one Linux container image and scanned
-for fixable high or critical OS and library vulnerabilities.
+and background workers are built from one Linux image and scanned for fixable
+high or critical OS and library vulnerabilities. Azure deploys the API and
+workers as separate Container Apps from that image.
 
 Pushes to `main` run the same gates. If they pass, CI publishes the image to
 GitHub Container Registry under `ghcr.io/<owner>/<repository>` with the commit
@@ -32,9 +33,13 @@ configuration store instead of using `.env`.
 ## Production deployment sequence
 
 1. Provision managed PostgreSQL, Redis, RabbitMQ, and OpenSearch with private
-   network access, backups, TLS (including HTTPS and WebSocket ingress), monitoring, and separate application and
-   migration credentials.
-2. Configure the hosted API with `ConnectionStrings__Postgres`,
+   network access, backups, TLS (including HTTPS and WebSocket ingress),
+   monitoring, and separate application and migration credentials. Grant the
+   runtime identity `USAGE` on the application schema, the required
+   `SELECT`/`INSERT`/`UPDATE`/`DELETE` table permissions, and sequence
+   `USAGE`/`SELECT`/`UPDATE`; reserve schema ownership and DDL for the
+   deployment migration identity.
+2. Configure the API and worker with `ConnectionStrings__Postgres`,
    `ConnectionStrings__Redis`, `RabbitMQ__Host`, `RabbitMQ__Port`,
    `RabbitMQ__Username`, `RabbitMQ__Password`, `OpenSearch__Url`,
    `Authentication__Jwt__SigningKey`, `Authentication__Jwt__Issuer`,
@@ -63,13 +68,24 @@ schema first, then application code, and remove old schema only in a later
 release after all old replicas have drained. Do not make every API replica run
 migrations at startup.
 
-The Azure template keeps the API at one replica because the API container also
-runs scheduled database workers. The outbox relay and email worker claim rows
-with PostgreSQL `FOR UPDATE SKIP LOCKED`; AI triage serializes duplicate event
-deliveries with a transaction-scoped advisory lock. Do not raise the API replica
-limit until the remaining scheduled workers have equivalent cross-replica
-coordination and their concurrency behavior has been exercised against the
-deployment database and broker.
+The Azure template runs database-polling and queue workers in a separate
+Container App with one replica. The API can scale independently to three
+replicas and has readiness/liveness probes. The outbox relay and email worker
+claim rows in a short transaction with PostgreSQL `FOR UPDATE SKIP LOCKED`, set
+a five-minute lease, then release row locks before contacting RabbitMQ or SMTP.
+If a worker exits before saving a result, the lease expires and another worker
+can retry the message. AI triage serializes duplicate event deliveries with a
+transaction-scoped advisory lock. The other scheduled workers remain
+single-instance by design until their effects are safe under distributed
+leases. Use an OTLP collector endpoint to export traces
+and metrics; without the protected GitHub environment variable, the app relies
+on Container Apps and Log Analytics console logs and probes.
+
+Azure Container Apps appends its trusted address to `X-Forwarded-For`; the
+public Nginx frontend extracts the rightmost platform-provided value and
+overwrites `X-SignalDesk-Client-IP`. The API is internal-ingress only and
+consumes that proxy-normalized header before rate limiting and audit logging.
+Keep that network boundary intact if changing the hosting layout.
 
 ## Rollback
 
@@ -89,7 +105,9 @@ environment. Do not stop shared or production dependencies to test recovery.
 
 ### Dependency health and recovery
 
-`GET /health` returns an aggregate `200` only when PostgreSQL, Redis, RabbitMQ,
+`GET /health` returns detailed dependency status to internal operators. The
+public frontend `/health` route proxies to `/health/ready`, which returns only
+the aggregate status. The aggregate endpoint returns `200` only when PostgreSQL, Redis, RabbitMQ,
 and OpenSearch are reachable. A failed dependency returns `503` and identifies
 the affected check. Use the matching container or managed-service health view
 to distinguish a stopped service from an application connection or
@@ -113,9 +131,9 @@ its configuration; do not recreate the broker with its persistent data volume.
 
 ### Queue delivery and retries
 
-The outbox relay makes up to three publish attempts. It marks the row
+The outbox relay leases claimed rows for five minutes and makes up to three publish attempts. It marks the row
 `Failed` after the third broker error; shutdown cancellation leaves it `Pending`
-for the next process. Investigate the broker and the row's `ErrorMessage` before
+until its lease expires for the next process. Investigate the broker and the row's `ErrorMessage` before
 replaying. Replay only a specifically reviewed failed row, in a database
 transaction, after confirming its business event was not applied downstream:
 

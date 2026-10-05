@@ -25,8 +25,8 @@ test('login form meets WCAG 2.1 A/AA automated checks', async ({ page }) => {
 test('ticket queue meets WCAG 2.1 A/AA automated checks on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript((agent) => {
-    localStorage.setItem('sd_token', 'a11y-token')
     localStorage.setItem('sd_user', JSON.stringify(agent))
+    localStorage.setItem('sd_expires', new Date(Date.now() + 30 * 60 * 1000).toISOString())
   }, user)
   await page.route('**/api/v1/tickets**', route => route.fulfill({ json: { data: [], pagination: { page: 1, pageSize: 20, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false } } }))
   await page.route('**/api/v1/customers**', route => route.fulfill({ json: { data: [], pagination: { page: 1, pageSize: 20, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false } } }))
@@ -47,8 +47,8 @@ test('ticket detail meets WCAG 2.1 A/AA automated checks', async ({ page }) => {
     resolvedAt: null, createdAt: '2026-10-04T12:00:00Z', updatedAt: '2026-10-04T12:00:00Z',
   }
   await page.addInitScript((agent) => {
-    localStorage.setItem('sd_token', 'a11y-token')
     localStorage.setItem('sd_user', JSON.stringify(agent))
+    localStorage.setItem('sd_expires', new Date(Date.now() + 30 * 60 * 1000).toISOString())
   }, user)
   await page.route(`**/api/v1/tickets/${id}/messages`, route => route.fulfill({ json: { data: [] } }))
   await page.route(`**/api/v1/tickets/${id}/ai-runs`, route => route.fulfill({ json: { data: [] } }))
@@ -67,8 +67,8 @@ test('customer portal meets WCAG 2.1 A/AA automated checks on mobile', async ({ 
   await page.setViewportSize({ width: 390, height: 844 })
   const portalUser = { ...user, role: 'Customer', fullName: 'Casey Customer' }
   await page.addInitScript((u) => {
-    localStorage.setItem('sd_token', 'a11y-token')
     localStorage.setItem('sd_user', JSON.stringify(u))
+    localStorage.setItem('sd_expires', new Date(Date.now() + 30 * 60 * 1000).toISOString())
   }, portalUser)
   await page.route('**/api/v1/portal/tickets', route => route.fulfill({ json: [] }))
   await page.route('**/api/v1/auth/logout', route => route.fulfill({ status: 204 }))

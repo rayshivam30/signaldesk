@@ -39,7 +39,7 @@ jobs:
         env:
           ASPNETCORE_ENVIRONMENT: Production
           Authentication__Jwt__SigningKey: ${{ secrets.STAGING_JWT_SIGNING_KEY }}
-          ConnectionStrings__Postgres: ${{ secrets.STAGING_POSTGRES_CONNECTION }}
+          ConnectionStrings__Postgres: ${{ secrets.STAGING_POSTGRES_MIGRATION_CONNECTION }}
           ConnectionStrings__Redis: ${{ secrets.STAGING_REDIS_CONNECTION }}
           RabbitMQ__Host: ${{ secrets.STAGING_RABBITMQ_HOST }}
           RabbitMQ__Port: ${{ secrets.STAGING_RABBITMQ_PORT }}
@@ -47,6 +47,10 @@ jobs:
           RabbitMQ__Password: ${{ secrets.STAGING_RABBITMQ_PASSWORD }}
           OpenSearch__Url: ${{ secrets.STAGING_OPENSEARCH_URL }}
         run: |
+          if [ -z "$ConnectionStrings__Postgres" ]; then
+            echo "STAGING_POSTGRES_MIGRATION_CONNECTION must be configured" >&2
+            exit 1
+          fi
           dotnet restore backend/SignalDesk.Api/SignalDesk.Api.csproj
           dotnet tool restore
           dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
@@ -71,7 +75,7 @@ jobs:
           LOCATION: ${{ inputs.location }}
           GHCR_USER: ${{ github.actor }}
           GHCR_PASSWORD: ${{ secrets.STAGING_GHCR_READ_TOKEN }}
-          POSTGRES_CONNECTION: ${{ secrets.STAGING_POSTGRES_CONNECTION }}
+          POSTGRES_CONNECTION: ${{ secrets.STAGING_POSTGRES_RUNTIME_CONNECTION }}
           REDIS_CONNECTION: ${{ secrets.STAGING_REDIS_CONNECTION }}
           RABBIT_HOST: ${{ secrets.STAGING_RABBITMQ_HOST }}
           RABBIT_PORT: ${{ secrets.STAGING_RABBITMQ_PORT }}
@@ -85,7 +89,12 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.STAGING_SMTP_PASSWORD }}
           SMTP_FROM_ADDRESS: ${{ secrets.STAGING_SMTP_FROM_ADDRESS }}
           INBOUND_EMAIL_SECRET: ${{ secrets.STAGING_INBOUND_EMAIL_SHARED_SECRET }}
+          OTEL_ENDPOINT: ${{ vars.STAGING_OTEL_EXPORTER_OTLP_ENDPOINT }}
         run: |
+          if [ -z "$POSTGRES_CONNECTION" ]; then
+            echo "STAGING_POSTGRES_RUNTIME_CONNECTION must be configured" >&2
+            exit 1
+          fi
           az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
           deployment=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -97,6 +106,7 @@ jobs:
               openSearchUrl="$OPENSEARCH_URL" jwtSigningKey="$JWT_SIGNING_KEY" \
               smtpHost="$SMTP_HOST" smtpPort="${SMTP_PORT:-587}" smtpUsername="$SMTP_USERNAME" smtpPassword="$SMTP_PASSWORD" \
               smtpFromAddress="$SMTP_FROM_ADDRESS" inboundEmailSharedSecret="$INBOUND_EMAIL_SECRET" \
+              otelEndpoint="${OTEL_ENDPOINT:-}" \
             --query properties.outputs --output json)
           frontend_url=$(echo "$deployment" | jq -r '.frontendUrl.value')
           az containerapp update --name signaldesk-api --resource-group "$RESOURCE_GROUP" \

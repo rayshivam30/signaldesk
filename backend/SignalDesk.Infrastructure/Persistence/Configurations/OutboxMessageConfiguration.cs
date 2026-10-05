@@ -19,5 +19,6 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(o => o.Status).IsRequired().HasMaxLength(50);
 
         builder.HasIndex(o => new { o.Status, o.CreatedAt });
+        builder.HasIndex(o => new { o.Status, o.LeaseExpiresAt, o.CreatedAt });
     }
 }

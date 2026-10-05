@@ -14,6 +14,8 @@ public class OutboxMessage : BaseEntity, ITenantScoped
     public string Status { get; set; } = "Pending"; // "Pending", "Processed", "Failed"
     public int RetryCount { get; set; } = 0;
     public string? ErrorMessage { get; set; }
+    public Guid? ClaimToken { get; set; }
+    public DateTimeOffset? LeaseExpiresAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ProcessedAt { get; set; }

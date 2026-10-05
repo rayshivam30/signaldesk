@@ -17,31 +17,39 @@ export function NotificationsPage() {
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['notifications'] }) },
   })
   const notifications = query.data?.data.data ?? []
-  const unreadCount = notifications.filter(notification => !notification.readAt).length
+  const unreadCount = notifications.filter(n => !n.readAt).length
 
   return (
     <AppLayout>
-      <div className="sd-style-e78fdc50">
+      <div className="page-container">
         <PageHeader title="Notifications" subtitle={`${unreadCount} unread`} />
         {query.isLoading && <PageSpinner />}
         {query.isError && <ErrorState message="Notifications could not be loaded." onRetry={() => { void query.refetch() }} />}
+
         {!query.isLoading && !query.isError && notifications.length === 0 && (
           <EmptyState icon="🔔" title="You're all caught up" description="SLA risk and breach alerts will appear here." />
         )}
+
         {!query.isLoading && !query.isError && notifications.length > 0 && (
-          <div className="sd-style-24c42aad">
+          <div className="notifications-list">
             {notifications.map(notification => (
-              <article key={notification.id} className={`sd-style-5cd1afcb notification-card${notification.readAt ? ' read' : ' unread'}`}>
-                <Link to={`/tickets/${notification.ticketId}`} className="sd-style-23ff5116">
-                  <div className="sd-style-f09a30b9">
-                    {!notification.readAt && <span aria-label="Unread"  className="sd-style-08668298"/>}
-                    <strong className="sd-style-29f5c0b7">{notification.title}</strong>
-                    <span className="sd-style-169affb1">Ticket #{notification.ticketId.slice(0, 8)}</span>
+              <article key={notification.id} className={`notification-card${notification.readAt ? ' read' : ' unread'}`}>
+                <Link to={`/tickets/${notification.ticketId}`} className="notification-link">
+                  <div className="notification-title-row">
+                    {!notification.readAt && <span aria-label="Unread" className="notification-dot" />}
+                    <strong className="notification-title">{notification.title}</strong>
+                    <span className="notification-ticket">Ticket #{notification.ticketId.slice(0, 8)}</span>
                   </div>
-                  <p className="sd-style-6973693c">{notification.message}</p>
-                  <time className="sd-style-c8cd44c7">{formatDateTime(notification.createdAt)}</time>
+                  <p className="notification-message">{notification.message}</p>
+                  <time className="notification-time">{formatDateTime(notification.createdAt)}</time>
                 </Link>
-                {!notification.readAt && <Button size="sm" variant="secondary" loading={markRead.isPending && markRead.variables === notification.id} onClick={() => markRead.mutate(notification.id)}>Mark read</Button>}
+                {!notification.readAt && (
+                  <Button size="sm" variant="secondary"
+                    loading={markRead.isPending && markRead.variables === notification.id}
+                    onClick={() => markRead.mutate(notification.id)}>
+                    Mark read
+                  </Button>
+                )}
               </article>
             ))}
           </div>

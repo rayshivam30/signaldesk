@@ -85,7 +85,9 @@ jobs:
           RabbitMQ__Username: signaldesk_test
           RabbitMQ__Password: signaldesk_test
         run: |
-          dotnet restore backend/SignalDesk.Api/SignalDesk.Api.csproj --runtime linux-x64 -p:NuGetAudit=true -p:NuGetAuditLevel=high -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1903%3BNU1904
+          # Restore the full solution for linux-x64 so every project (including
+          # SignalDesk.Infrastructure) gets a linux-x64 project.assets.json.
+          dotnet restore backend/SignalDesk.slnx --runtime linux-x64 -p:NuGetAudit=true -p:NuGetAuditLevel=high -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1903%3BNU1904
           dotnet build backend/SignalDesk.Api/SignalDesk.Api.csproj --configuration Release --runtime linux-x64 --no-restore
           mkdir -p artifacts
           dotnet ef migrations bundle --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api --configuration Release --no-build --self-contained --runtime linux-x64 --output artifacts/efbundle --force

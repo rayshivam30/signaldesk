@@ -8,8 +8,8 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ status, size = 'md' }: StatusBadgeProps) {
   return (
-    <span data-status={status} className={`sd-style-4ea49af9 status-badge size-${size}`}>
-      <span data-status={status} className="sd-style-19c48407 status-badge-dot" />
+    <span data-status={status} className={`status-badge size-${size}`}>
+      <span data-status={status} className="status-badge-dot" />
       {STATUS_LABELS[status]}
     </span>
   )
@@ -22,7 +22,7 @@ interface PriorityBadgeProps {
 
 export function PriorityBadge({ priority, size = 'md' }: PriorityBadgeProps) {
   return (
-    <span data-priority={priority} className={`sd-style-5655c966 priority-badge size-${size}`}>
+    <span data-priority={priority} className={`priority-badge size-${size}`}>
       {PRIORITY_LABELS[priority]}
     </span>
   )
@@ -40,7 +40,7 @@ export function Badge({ label, color = 'var(--text-secondary)' }: GenericBadgePr
     '#059669': 'green', '#d97706': 'amber', '#dc2626': 'red', '#0891b2': 'cyan', '#65a30d': 'green',
   }
   return (
-    <span data-tone={tones[color] ?? 'muted'} className="sd-style-0d73e6c9 generic-badge">
+    <span data-tone={tones[color] ?? 'muted'} className="generic-badge">
       {label}
     </span>
   )

@@ -24,7 +24,7 @@ export function Avatar({ name, size = 32, color }: AvatarProps) {
     <span
       aria-label={name}
       title={name}
-     className={`sd-style-94f6eccc avatar avatar-${size} avatar-tone-${tone}`}>
+      className={`avatar avatar-${size} avatar-tone-${tone}`}>
       {initials(name)}
     </span>
   )

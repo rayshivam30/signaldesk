@@ -44,7 +44,7 @@ export function UsersPage() {
 
   return (
     <AppLayout>
-      <div className="sd-style-e78fdc50">
+      <div className="page-container">
         <PageHeader
           title="Organization Users"
           subtitle={users.length > 0 ? `${users.length} members` : 'Manage team members and their access levels'}
@@ -66,12 +66,10 @@ export function UsersPage() {
         )}
 
         {!isLoading && !isError && users.length > 0 && (
-          <div className="sd-style-99791112">
-            {/* Header */}
-            <div className="sd-style-27e6e84b">
+          <div className="list-container">
+            <div className="users-table-header">
               <span>User</span><span>Role</span><span>Status</span>
             </div>
-
             {users.map((u) => (
               <UserRow key={u.id} user={u} isSelf={u.id === currentUser?.id} />
             ))}
@@ -79,43 +77,49 @@ export function UsersPage() {
         )}
       </div>
 
-      {canCreateUsers && <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Add Organization User">
-        <CreateUserForm onSuccess={() => {
-          setCreateOpen(false)
-          void qc.invalidateQueries({ queryKey: ['org-users'] })
-        }} />
-      </Modal>}
+      {canCreateUsers && (
+        <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Add Organization User">
+          <CreateUserForm onSuccess={() => {
+            setCreateOpen(false)
+            void qc.invalidateQueries({ queryKey: ['org-users'] })
+          }} />
+        </Modal>
+      )}
     </AppLayout>
   )
 }
 
 function UserRow({ user, isSelf }: { user: UserDto; isSelf: boolean }) {
   const queryClient = useQueryClient()
-  const resendInvite = useMutation({ mutationFn: () => usersApi.resendInvite(user.id), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['org-users'] }) })
+  const resendInvite = useMutation({
+    mutationFn: () => usersApi.resendInvite(user.id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['org-users'] }),
+  })
+
   return (
-    <div
-     className={`sd-style-427bfcb6 user-row${isSelf ? ' user-row-self' : ''}`}>
-      <div className="sd-style-f01088fb">
+    <div className={`users-row hover-card user-row${isSelf ? ' user-row-self' : ''}`}>
+      <div className="user-info">
         <Avatar name={user.fullName} size={32} />
-        <div className="sd-style-3922d326">
-          <div className="sd-style-cd8cd659">
+        <div className="min-w-0">
+          <div className="user-name">
             {user.fullName}
-            {isSelf && (
-              <span className="sd-style-652d1629">you</span>
-            )}
+            {isSelf && <span className="badge-you">you</span>}
           </div>
-          <div className="sd-style-dfbf9950">{user.email}</div>
+          <div className="user-email">{user.email}</div>
         </div>
       </div>
 
       <Badge label={user.role} color={ROLE_COLORS[user.role] ?? 'var(--text-muted)'} />
 
-      {user.status === 'Invited' && <Button size="sm" variant="secondary" loading={resendInvite.isPending} onClick={() => resendInvite.mutate()}>Resend invitation</Button>}
+      {user.status === 'Invited' && (
+        <Button size="sm" variant="secondary" loading={resendInvite.isPending} onClick={() => resendInvite.mutate()}>
+          Resend invitation
+        </Button>
+      )}
 
-      <span className={`sd-style-bdf973ff user-status${user.status === 'Active' ? ' active' : ''}`}>
+      <span className={`user-status${user.status === 'Active' ? ' active' : ''}`}>
         {user.status}
       </span>
-
     </div>
   )
 }
@@ -136,18 +140,23 @@ function CreateUserForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="sd-style-2c54f9d8">
-      {error && <p className="sd-style-e29953df">{error}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="form-stack">
+      {error && <p role="alert" className="form-error">{error}</p>}
       <Input id="user-name" label="Full Name" value={form.fullName}
         onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} required />
       <Input id="user-email" label="Email" type="email" value={form.email}
         onChange={e => setForm(p => ({ ...p, email: e.target.value }))} required />
       <Select label="Role" value={form.role}
         onChange={v => setForm(p => ({ ...p, role: v }))} options={ROLE_OPTIONS} />
-      {form.role === 'Customer' && <Select label="Linked customer" value={form.customerId}
-        onChange={v => setForm(p => ({ ...p, customerId: v }))} options={[{ value: '', label: 'Choose a customer' }, ...customerOptions]} />}
-      {form.role === 'Customer' && <p className="text-muted">The login email must match the selected customer. The invitation email contains a one-time password setup link.</p>}
-      <Button id="user-submit" type="submit" loading={create.isPending} className="sd-style-0466783d">
+      {form.role === 'Customer' && (
+        <Select label="Linked customer" value={form.customerId}
+          onChange={v => setForm(p => ({ ...p, customerId: v }))}
+          options={[{ value: '', label: 'Choose a customer' }, ...customerOptions]} />
+      )}
+      {form.role === 'Customer' && (
+        <p className="field-hint">The login email must match the selected customer. The invitation email contains a one-time password setup link.</p>
+      )}
+      <Button id="user-submit" type="submit" loading={create.isPending} className="w-full">
         Send invitation
       </Button>
     </form>

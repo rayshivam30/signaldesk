@@ -9,8 +9,13 @@ interface AuthState {
   clearAuth: () => void
 }
 
-const USER_KEY     = 'sd_user'
-const EXPIRES_KEY  = 'sd_expires'
+const USER_KEY    = 'sd_user'
+const EXPIRES_KEY = 'sd_expires'
+
+// Proactively renew the session this many ms before the token expires.
+const PROACTIVE_REFRESH_MS = 2 * 60 * 1000   // 2 minutes
+
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
 const loadFromStorage = (): { user: UserSummary | null; expiresAt: string | null } => {
   try {
@@ -26,6 +31,39 @@ const loadFromStorage = (): { user: UserSummary | null; expiresAt: string | null
   }
 }
 
+function scheduleProactiveRefresh(expiresAt: string | null | undefined) {
+  if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null }
+  if (!expiresAt) return
+
+  const msUntilExpiry = new Date(expiresAt).getTime() - Date.now()
+  const msUntilRefresh = msUntilExpiry - PROACTIVE_REFRESH_MS
+
+  if (msUntilRefresh <= 0) {
+    // Already inside the refresh window — trigger immediately
+    void attemptProactiveRefresh()
+    return
+  }
+
+  refreshTimer = setTimeout(() => { void attemptProactiveRefresh() }, msUntilRefresh)
+}
+
+async function attemptProactiveRefresh() {
+  try {
+    // Import at call-time to avoid a module-initialization circular dependency.
+    // apiClient is always available by the time this fires (at least 28 min into session).
+    const { apiClient } = await import('@/api/client')
+    const response = await apiClient.post<{ expiresAt: string }>('/auth/refresh')
+    const { expiresAt } = response.data
+    const user = useAuthStore.getState().user
+    if (user && expiresAt) {
+      useAuthStore.getState().setAuth(user, expiresAt)
+    }
+  } catch {
+    // Refresh failed silently — the 401 interceptor in apiClient.ts handles
+    // the next actual API call and redirects to /login if the session is gone.
+  }
+}
+
 const { user: storedUser, expiresAt: storedExpiry } = loadFromStorage()
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -38,12 +76,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (expiresAt) localStorage.setItem(EXPIRES_KEY, expiresAt)
     else           localStorage.removeItem(EXPIRES_KEY)
     set({ user, expiresAt: expiresAt ?? null, isAuthenticated: true })
+    scheduleProactiveRefresh(expiresAt)
   },
 
   clearAuth: () => {
+    if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null }
     localStorage.removeItem(USER_KEY)
     localStorage.removeItem(EXPIRES_KEY)
     localStorage.removeItem('sd_token')
     set({ user: null, expiresAt: null, isAuthenticated: false })
   },
 }))
+
+// Bootstrap the refresh timer on page load if we have a stored session
+scheduleProactiveRefresh(storedExpiry)

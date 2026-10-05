@@ -7,15 +7,15 @@ export function Spinner({ size = 20 }: SpinnerProps) {
     <span
       role="status"
       aria-label="Loading"
-     className={`sd-style-6081c47b spinner spinner-${size}`} />
+      className={`spinner spinner-${size}`} />
   )
 }
 
 export function PageSpinner() {
   return (
-    <div className="sd-style-03919844">
+    <div className="page-spinner">
       <Spinner size={36} />
-      <span className="sd-style-335de8f2">Loading…</span>
+      <span className="page-spinner-label">Loading…</span>
     </div>
   )
 }

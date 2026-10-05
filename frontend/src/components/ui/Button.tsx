@@ -26,9 +26,9 @@ export function Button({
     <button
       disabled={isDisabled}
       {...rest}
-     className={`sd-style-d0eb5ccf ui-button variant-${variant} size-${size}`}>
+      className={`ui-button variant-${variant} size-${size}${rest.className ? ` ${rest.className}` : ''}`}>
       {loading ? (
-        <span  className="sd-style-d132d789"/>
+        <span className="spinner spinner-14" aria-hidden="true" />
       ) : icon}
       {children}
     </button>

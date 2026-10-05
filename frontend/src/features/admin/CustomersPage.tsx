@@ -34,13 +34,13 @@ export function CustomersPage() {
     queryFn: () => customersApi.list({ page, pageSize: 20, email: search || undefined }),
   })
 
-  const result   = data?.data
-  const customers = result?.data ?? []
+  const result     = data?.data
+  const customers  = result?.data ?? []
   const totalPages = result?.pagination?.totalPages ?? 1
 
   return (
     <AppLayout>
-      <div className="sd-style-f3c110e1">
+      <div className="page-container">
         <PageHeader
           title="Customers"
           subtitle={result ? `${result.pagination.totalCount} customers` : undefined}
@@ -51,8 +51,7 @@ export function CustomersPage() {
           }
         />
 
-        {/* Search */}
-        <div className="sd-style-bb5419dc">
+        <div className="search-bar-sm">
           <Input id="customer-search" placeholder="Search by email…" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
         </div>
@@ -68,20 +67,17 @@ export function CustomersPage() {
         )}
 
         {!isLoading && !isError && customers.length > 0 && (
-          <div className="sd-style-99791112">
-            {/* Header */}
-            <div className="sd-style-57986f67">
+          <div className="list-container">
+            <div className="customers-table-header">
               <span>Customer</span><span>Company</span><span>Tier</span><span>Joined</span>
             </div>
 
             {customers.map((c) => <CustomerRow key={c.id} customer={c} />)}
 
             {totalPages > 1 && (
-              <div className="sd-style-90847e65">
+              <div className="pagination">
                 <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Prev</Button>
-                <span className="sd-style-e26e9344">
-                  {page} / {totalPages}
-                </span>
+                <span className="pagination-label">{page} / {totalPages}</span>
                 <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next →</Button>
               </div>
             )}
@@ -101,15 +97,14 @@ export function CustomersPage() {
 
 function CustomerRow({ customer }: { customer: CustomerDto }) {
   return (
-    <div
-      className="sd-style-6dce511a hover-card">
+    <div className="customers-row hover-card">
       <div>
-        <div className="sd-style-99d68ab4">{customer.name}</div>
-        <div className="sd-style-844d7965">{customer.email}</div>
+        <div className="customer-name">{customer.name}</div>
+        <div className="customer-email">{customer.email}</div>
       </div>
-      <div className="sd-style-0fd05059">{customer.company || '—'}</div>
+      <div className="customer-company">{customer.company || '—'}</div>
       <Badge label={customer.tier} color={TIER_COLORS[customer.tier] ?? 'var(--text-muted)'} />
-      <div className="sd-style-7bb342b1">{formatDate(customer.createdAt)}</div>
+      <div className="text-muted-sm">{formatDate(customer.createdAt)}</div>
     </div>
   )
 }
@@ -125,13 +120,13 @@ function CreateCustomerForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="sd-style-2c54f9d8">
-      {error && <p className="sd-style-e29953df">{error}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="form-stack">
+      {error && <p role="alert" className="form-error">{error}</p>}
       <Input id="cust-name" label="Full Name" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} required />
       <Input id="cust-email" label="Email" type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} required />
       <Input id="cust-company" label="Company" value={form.company} onChange={e => setForm(p => ({ ...p, company: e.target.value }))} />
       <Select label="Customer Tier" value={form.tier} onChange={v => setForm(p => ({ ...p, tier: v }))} options={TIER_OPTIONS} />
-      <Button id="cust-submit" type="submit" loading={create.isPending} className="sd-style-0466783d">Add Customer</Button>
+      <Button id="cust-submit" type="submit" loading={create.isPending} className="w-full">Add Customer</Button>
     </form>
   )
 }

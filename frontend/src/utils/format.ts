@@ -4,7 +4,8 @@ import type { TicketStatus, TicketPriority } from '@/types'
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-IN', {
+  // Use browser locale so dates render in the user's regional format
+  return new Date(iso).toLocaleDateString(undefined, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -13,6 +14,7 @@ export function formatDate(iso: string | null | undefined): string {
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
+  // Include short timezone name so agents see deadlines in their local zone
   return new Date(iso).toLocaleString(undefined, {
     day: '2-digit',
     month: 'short',
@@ -22,6 +24,28 @@ export function formatDateTime(iso: string | null | undefined): string {
     hour12: true,
     timeZoneName: 'short',
   })
+}
+
+/**
+ * Format an ISO timestamp in a specific IANA timezone (e.g. org timezone).
+ * Falls back to browser locale when timezone is not provided or not supported.
+ */
+export function formatDateTimeInZone(iso: string | null | undefined, timeZone?: string): string {
+  if (!iso) return '—'
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZoneName: 'short',
+      ...(timeZone ? { timeZone } : {}),
+    })
+  } catch {
+    return formatDateTime(iso)
+  }
 }
 
 export function timeAgo(iso: string | null | undefined): string {

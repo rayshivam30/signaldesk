@@ -9,15 +9,11 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="sd-style-21c3003b">
-      {icon && (
-        <div className="sd-style-517527ec">{icon}</div>
-      )}
-      <h3 className="sd-style-c364ccde">{title}</h3>
-      {description && (
-        <p className="sd-style-d00c0699">{description}</p>
-      )}
-      {action && <div className="sd-style-3dc98b5e">{action}</div>}
+    <div className="empty-state">
+      {icon && <div className="empty-state-icon">{icon}</div>}
+      <h3 className="empty-state-title">{title}</h3>
+      {description && <p className="empty-state-description">{description}</p>}
+      {action && <div className="empty-state-action">{action}</div>}
     </div>
   )
 }
@@ -30,14 +26,12 @@ interface ErrorStateProps {
 
 export function ErrorState({ title = 'Something went wrong', message, onRetry }: ErrorStateProps) {
   return (
-    <div className="sd-style-0bf3c264">
-      <div className="sd-style-f53dfc19">⚠️</div>
-      <h3 className="sd-style-f47cfb1f">{title}</h3>
-      {message && <p className="sd-style-e7cf336c">{message}</p>}
+    <div className="error-state">
+      <div className="error-state-icon">⚠️</div>
+      <h3 className="error-state-title">{title}</h3>
+      {message && <p className="error-state-message">{message}</p>}
       {onRetry && (
-        <button
-          onClick={onRetry}
-         className="sd-style-5335aebc">
+        <button onClick={onRetry} className="error-state-retry">
           Try again
         </button>
       )}

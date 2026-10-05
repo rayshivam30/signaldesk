@@ -62,8 +62,8 @@ export function TicketListPage() {
     },
   })
 
-  const result = data?.data
-  const tickets = result?.data ?? []
+  const result    = data?.data
+  const tickets   = result?.data ?? []
   const totalPages = result?.pagination?.totalPages ?? 1
 
   function clearFilters() {
@@ -73,7 +73,7 @@ export function TicketListPage() {
 
   return (
     <AppLayout connectionState={connectionState} onlineAgentCount={onlineAgentCount}>
-      <div className="sd-style-2fb15b9f">
+      <div className="page-container">
         <PageHeader
           title="Ticket Queue"
           subtitle={result ? `${result.pagination.totalCount} total tickets` : undefined}
@@ -84,44 +84,43 @@ export function TicketListPage() {
           }
         />
 
-        <form onSubmit={event => { event.preventDefault(); setPage(1); setSearchTerm(searchInput.trim()) }} className="sd-style-eca78e53">
+        <form onSubmit={event => { event.preventDefault(); setPage(1); setSearchTerm(searchInput.trim()) }} className="search-bar">
           <Input aria-label="Search tickets" placeholder="Search subject, issue, customer…"
             value={searchInput} onChange={event => setSearchInput(event.target.value)} />
           <Button type="submit" variant="secondary" disabled={!searchInput.trim()}>Search</Button>
           {searchTerm && <Button type="button" variant="ghost" onClick={() => { setSearchTerm(''); setSearchInput(''); setPage(1) }}>Clear</Button>}
         </form>
 
-        {/* Filters */}
-        <div className="sd-style-923ac5dd">
-          <div className="sd-style-54f91ac4">
+        <div className="filter-row">
+          <div className="filter-col-sm">
             <Select label="Status" value={status} onChange={(v) => { setStatus(v as TicketStatus | ''); setPage(1) }}
               options={STATUS_OPTIONS} />
           </div>
-          <div className="sd-style-54f91ac4">
+          <div className="filter-col-sm">
             <Select label="Priority" value={priority} onChange={(v) => { setPriority(v as TicketPriority | ''); setPage(1) }}
               options={PRIORITY_OPTIONS} />
           </div>
-          {canFilterByAgent && <div className="sd-style-2acaf3b5">
-            <Select label="Assigned agent" value={agentId} onChange={(v) => { setAgentId(v); setPage(1) }}
-              options={agentOptions} />
-          </div>}
+          {canFilterByAgent && (
+            <div className="filter-col-md">
+              <Select label="Assigned agent" value={agentId} onChange={(v) => { setAgentId(v); setPage(1) }}
+                options={agentOptions} />
+            </div>
+          )}
         </div>
 
-        {/* Content */}
         {isLoading && <PageSpinner />}
         {isError && <ErrorState onRetry={refetch} message="Could not load tickets. Check that the backend is running." />}
 
         {!isLoading && !isError && tickets.length === 0 && (
           <EmptyState icon="🎫" title="No tickets found"
-            description={searchTerm ? `No tickets match “${searchTerm}” and the current filters.` : 'No tickets match the current filters.'}
+            description={searchTerm ? `No tickets match "${searchTerm}" and the current filters.` : 'No tickets match the current filters.'}
             action={<Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>}
           />
         )}
 
         {!isLoading && !isError && tickets.length > 0 && (
-          <div className="sd-style-187dce54">
-            {/* Table header */}
-            <div className="sd-style-95df96a7">
+          <div className="list-container">
+            <div className="tickets-table-header">
               <span>#</span>
               <span>Subject</span>
               <span>Status</span>
@@ -134,15 +133,12 @@ export function TicketListPage() {
               <TicketRow key={ticket.id} ticket={ticket} />
             ))}
 
-            {/* Pagination */}
             {totalPages > 1 && (
-              <div className="sd-style-c31ea281">
+              <div className="pagination">
                 <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
                   ← Prev
                 </Button>
-                <span className="sd-style-e26e9344">
-                  Page {page} of {totalPages}
-                </span>
+                <span className="pagination-label">Page {page} of {totalPages}</span>
                 <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
                   Next →
                 </Button>
@@ -152,7 +148,6 @@ export function TicketListPage() {
         )}
       </div>
 
-      {/* Create Ticket Modal */}
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create New Ticket">
         <CreateTicketForm onSuccess={() => { setCreateOpen(false); void refetch() }} />
       </Modal>
@@ -162,30 +157,24 @@ export function TicketListPage() {
 
 function TicketRow({ ticket }: { ticket: TicketDto }) {
   return (
-    <Link
-      to={`/tickets/${ticket.id}`}
-      className="sd-style-e62a32cd hover-card">
-      <span className="sd-style-9a8b79f7">
-        #{ticket.ticketNumber}
-      </span>
+    <Link to={`/tickets/${ticket.id}`} className="tickets-row hover-card">
+      <span className="ticket-number">#{ticket.ticketNumber}</span>
 
-      <div className="sd-style-3922d326">
-        <div className="sd-style-1d30c3d3">{ticket.subject}</div>
-        <div className="sd-style-0b63f1bb">{ticket.customerName} · {ticket.customerEmail}</div>
+      <div className="min-w-0">
+        <div className="ticket-subject">{ticket.subject}</div>
+        <div className="ticket-meta">{ticket.customerName} · {ticket.customerEmail}</div>
       </div>
 
       <StatusBadge status={ticket.status} size="sm" />
       <PriorityBadge priority={ticket.priority} size="sm" />
 
-      <div className="sd-style-60439724">
+      <div className="ticket-assignee">
         {ticket.assignedAgentName ?? ticket.assignedTeamName ?? (
-          <span className="sd-style-e0086d5c">Unassigned</span>
+          <span className="text-muted-italic">Unassigned</span>
         )}
       </div>
 
-      <div className="sd-style-bd69e921">
-        {timeAgo(ticket.createdAt)}
-      </div>
+      <div className="ticket-age">{timeAgo(ticket.createdAt)}</div>
     </Link>
   )
 }

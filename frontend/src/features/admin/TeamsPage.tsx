@@ -25,7 +25,7 @@ export function TeamsPage() {
 
   return (
     <AppLayout>
-      <div className="sd-style-e78fdc50">
+      <div className="page-container">
         <PageHeader
           title="Support Teams"
           subtitle={`${teams.length} teams in your organization`}
@@ -47,46 +47,43 @@ export function TeamsPage() {
         )}
 
         {!isLoading && !isError && teams.length > 0 && (
-          <div className="sd-style-e807975d">
+          <div className="cards-grid">
             {teams.map((team) => <TeamCard key={team.id} team={team} />)}
           </div>
         )}
       </div>
 
-      {isAdmin && <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Team">
-        <CreateTeamForm onSuccess={() => {
-          setCreateOpen(false)
-          void qc.invalidateQueries({ queryKey: ['teams'] })
-        }} />
-      </Modal>}
+      {isAdmin && (
+        <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Team">
+          <CreateTeamForm onSuccess={() => {
+            setCreateOpen(false)
+            void qc.invalidateQueries({ queryKey: ['teams'] })
+          }} />
+        </Modal>
+      )}
     </AppLayout>
   )
 }
 
 function TeamCard({ team }: { team: TeamDto }) {
   return (
-    <div
-      className="sd-style-5c0814f2 hover-card">
-      <div className="sd-style-e44b528f">
-        <div className="sd-style-4d5db78e">
-          🏷️
-        </div>
+    <div className="team-card hover-card">
+      <div className="team-card-header">
+        <div className="team-card-icon">🏷️</div>
         <div>
-          <div className="sd-style-2cac2315">{team.name}</div>
-          <div className="sd-style-6cfae27e">Created {formatDate(team.createdAt)}</div>
+          <div className="team-card-name">{team.name}</div>
+          <div className="team-card-meta">Created {formatDate(team.createdAt)}</div>
         </div>
       </div>
-      {team.description && (
-        <p className="sd-style-c525f6b9">{team.description}</p>
-      )}
+      {team.description && <p className="team-card-description">{team.description}</p>}
     </div>
   )
 }
 
 function CreateTeamForm({ onSuccess }: { onSuccess: () => void }) {
-  const [name, setName]           = useState('')
+  const [name, setName]               = useState('')
   const [description, setDescription] = useState('')
-  const [error, setError]         = useState('')
+  const [error, setError]             = useState('')
 
   const create = useMutation({
     mutationFn: () => teamsApi.create({ name, description }),
@@ -95,13 +92,13 @@ function CreateTeamForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="sd-style-2c54f9d8">
-      {error && <p className="sd-style-e29953df">{error}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="form-stack">
+      {error && <p role="alert" className="form-error">{error}</p>}
       <Input id="team-name" label="Team Name" value={name} onChange={e => setName(e.target.value)}
         placeholder="e.g. Billing Support" required />
       <Input id="team-desc" label="Description" value={description} onChange={e => setDescription(e.target.value)}
         placeholder="What does this team handle?" />
-      <Button id="team-submit" type="submit" loading={create.isPending} className="sd-style-0466783d">Create Team</Button>
+      <Button id="team-submit" type="submit" loading={create.isPending} className="w-full">Create Team</Button>
     </form>
   )
 }

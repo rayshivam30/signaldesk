@@ -12,7 +12,6 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, width = 520, footer }: ModalProps) {
-  // Close on Escape
   useEffect(() => {
     if (!open) return
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -27,32 +26,16 @@ export function Modal({ open, onClose, title, children, width = 520, footer }: M
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-     className="sd-style-9242e757">
+      className="modal-backdrop">
       <div
         onClick={(e) => e.stopPropagation()}
-       className={`sd-style-a977fc5d modal-panel modal-width-${width}`}>
-        {/* Header */}
-        <div className="sd-style-af5180bf">
-          <h3 className="sd-style-ffcb31e7">{title}</h3>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-           className="sd-style-8ace5c53 modal-close">
-            ✕
-          </button>
+        className={`modal-panel modal-width-${width}`}>
+        <div className="modal-header">
+          <h3 className="modal-title">{title}</h3>
+          <button onClick={onClose} aria-label="Close" className="modal-close">✕</button>
         </div>
-
-        {/* Body */}
-        <div className="sd-style-f51291f5">
-          {children}
-        </div>
-
-        {/* Footer */}
-        {footer && (
-          <div className="sd-style-019b1b0c">
-            {footer}
-          </div>
-        )}
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>
   )
@@ -78,7 +61,7 @@ export function ConfirmModal({ open, onClose, onConfirm, title, message, confirm
         </>
       }
     >
-      <p className="sd-style-9dd0685f">{message}</p>
+      <p className="modal-confirm-message">{message}</p>
     </Modal>
   )
 }

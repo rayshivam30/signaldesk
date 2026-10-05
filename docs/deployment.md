@@ -1,4 +1,94 @@
-# Deployment and CI/CD
+# Free-first local staging and CI/CD
+
+## Personal-project path with no hosted infrastructure
+
+Use the machine you already own as the first staging environment. Docker
+Compose runs PostgreSQL, Redis, RabbitMQ, OpenSearch, the API, frontend, and
+Mailpit locally. No Azure account, public DNS, paid SMTP account, or hosted
+database is needed for this loop. Keep `.env` local and use synthetic data.
+
+```powershell
+pwsh scripts/setup-local.ps1
+```
+
+Open the frontend at `http://localhost:5173`, the API health endpoint at
+`http://localhost:5141/health`, and Mailpit at `http://localhost:8025`. Mailpit
+captures outbound email in a local inbox; it does not deliver mail to real
+addresses. The Compose SMTP defaults point at Mailpit. Later, test real delivery
+by configuring an SMTP-compatible provider with a free testing allowance; do
+not put provider credentials in source control.
+
+The local observability stack is optional and also runs on the same machine.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317` in `.env`, then
+start both profiles so the API can reach the collector:
+
+```powershell
+docker compose --profile application --profile observability up -d --build
+```
+
+It provides an OpenTelemetry Collector, Jaeger, Prometheus, and Grafana. These
+ports are bound to loopback. Stop the local stack when finished with
+`docker compose --profile application --profile observability down`; this keeps
+named database and broker volumes. Do not add `-v` unless you intend to erase
+that local state.
+
+### Free local load check
+
+The k6 container is opt-in and bounded to at most 10 virtual users and five
+minutes. Use a dedicated demo or test agent account and never point it at
+production. Set credentials in the current PowerShell session, then run:
+
+```powershell
+$env:K6_ORGANIZATION_SLUG = 'acme-support'
+$env:K6_EMAIL = 'sam@acme-support.demo'
+$env:K6_PASSWORD = 'your-test-password'
+$env:K6_VUS = '2'
+$env:K6_DURATION = '30s'
+docker compose --profile application --profile load-test run --rm k6
+Remove-Item Env:K6_PASSWORD, Env:K6_EMAIL, Env:K6_ORGANIZATION_SLUG
+```
+
+This checks login and ticket-list reads; it creates no tickets. It is a local
+baseline, not a production capacity claim. The existing authenticated workflow
+harness is available as `npm run load:authenticated` when you specifically
+need to exercise write paths against isolated test data.
+
+### Free local PostgreSQL backup and restore
+
+Create a custom-format dump in the ignored `backups/` directory:
+
+```powershell
+pwsh scripts/backup-postgres.ps1
+```
+
+Restore into a new database to prove the dump is readable without replacing
+the running app database:
+
+```powershell
+pwsh scripts/restore-postgres.ps1 -Path .\backups\signaldesk-YYYYMMDD-HHMMSS.dump -Database signaldesk_restore
+```
+
+The restore helper refuses to target `signaldesk` or an existing database.
+This covers PostgreSQL only; attachments and Data Protection keys are separate
+Compose volumes and need their own copy if you want to test full-machine
+recovery. Keep dumps private because they contain application data.
+
+## GitHub features and cost controls
+
+GitHub Actions CI runs on GitHub-hosted runners. Standard runners are free and
+unlimited for public repositories; private repositories use the account's
+included minutes and may incur charges after that allowance. CodeQL uploads
+alerts to GitHub code scanning only for public repositories; private runs keep
+SARIF reports as workflow artifacts instead of repeatedly failing uploads when
+the feature is unavailable. [GitHub documents runner limits here](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+and [code-scanning availability here](https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning).
+
+CI still builds and scans the API image, but GHCR publication is disabled by
+default. Set repository variable `PUBLISH_CONTAINER_IMAGE` to `true` only when
+you want the CI workflow to publish commit and `latest` tags for a future cloud
+deployment. This avoids creating registry images during the local-only phase.
+The manual Azure workflows remain available for later and are not part of local
+staging.
 
 ## What CI produces
 
@@ -6,16 +96,17 @@ Every pull request runs the backend restore/build/tests, verifies that the EF
 model matches its migrations, builds a self-contained Linux migration bundle,
 and runs frontend dependency audit, lint, build, and browser journeys. The API
 and background workers are built from one Linux image and scanned for fixable
-high or critical OS and library vulnerabilities. Azure deploys the API and
-workers as separate Container Apps from that image.
+high or critical OS and library vulnerabilities. The Azure workflows can reuse
+that image when you decide to host the project in the cloud.
 
-Pushes to `main` run the same gates. If they pass, CI publishes the image to
-GitHub Container Registry under `ghcr.io/<owner>/<repository>` with the commit
-SHA and `latest` tags. Deployments should use the immutable commit SHA tag. The
-migration bundle and its non-secret `appsettings.json` are uploaded as a
-workflow artifact named `signaldesk-efbundle-<commit-sha>`.
+Pushes to `main` run the same gates. Container image publishing is opt-in via
+the repository variable described above. If enabled, CI publishes to GitHub
+Container Registry under `ghcr.io/<owner>/<repository>` with commit SHA and
+`latest` tags; deployments should use the immutable commit SHA. The migration
+bundle and its non-secret `appsettings.json` are uploaded as a workflow
+artifact named `signaldesk-efbundle-<commit-sha>`.
 
-## Local container run
+## Alternative local container commands
 
 Copy `.env.example` to `.env`, set unique local dependency passwords, and set
 `JWT_SIGNING_KEY` to a random value of at least 32 bytes. Start the stack:
@@ -195,10 +286,10 @@ throughput.
    image SHA using the deployment sequence above. Preserve additive schema
    migrations and prefer a forward fix.
 
-## Hosting provider boundary
+## Later Azure hosting option
 
-CI builds and scans the API/worker and frontend images and publishes immutable
-commit-SHA tags to GHCR. The manual staging and production workflows deploy the
+CI builds and scans the API/worker and frontend images. If GHCR publishing is
+enabled, it publishes immutable commit-SHA tags. The manual staging and production workflows deploy the
 Azure Container Apps template in `infrastructure/azure/application.bicep`;
 production uses separate resource names and `ASPNETCORE_ENVIRONMENT=Production`.
 The production workflow applies EF migrations from the selected deployment
@@ -208,5 +299,7 @@ environment approval rules before running these workflows.
 
 Repository configuration alone does not demonstrate a successful staging
 deployment, recovery drill, production email delivery, malware scanning, or
-authenticated capacity result. Record those results from the real target
-environment before treating the service as production-ready.
+authenticated capacity result. During the personal-project phase, use the local
+Compose stack for these checks where possible and record what remains
+environment-specific. Move to Azure only when public access, uptime, or team
+needs justify the cost.

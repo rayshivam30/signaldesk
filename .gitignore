@@ -24,6 +24,7 @@ Thumbs.db
 # Test / coverage
 coverage/
 TestResults/
+backups/
 frontend/test-results/
 frontend/playwright-report/
 frontend/.style-extraction-backup/

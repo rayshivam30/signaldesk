@@ -173,6 +173,7 @@ Write-Host "━━━━━━━━━━━━━━━━━━━━━━�
 Write-Host ""
 Write-Host "  Frontend   http://localhost:5173" -ForegroundColor Green
 Write-Host "  API        http://localhost:5141" -ForegroundColor Green
+Write-Host "  Mailpit    http://localhost:8025 (local email inbox)" -ForegroundColor Green
 Write-Host "  RabbitMQ   http://localhost:15672" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "  Demo org slug : acme-support" -ForegroundColor Yellow

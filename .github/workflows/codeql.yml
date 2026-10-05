@@ -46,6 +46,13 @@ jobs:
           upload: never
           upload-database: false
 
+      - name: Publish CodeQL alerts for public repositories
+        if: github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.analyze.outputs.sarif-output }}
+          category: csharp
+
       - name: Save CodeQL SARIF report
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,6 +86,13 @@ jobs:
           category: javascript-typescript
           upload: never
           upload-database: false
+
+      - name: Publish CodeQL alerts for public repositories
+        if: github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.analyze.outputs.sarif-output }}
+          category: javascript-typescript
 
       - name: Save CodeQL SARIF report
         if: always()

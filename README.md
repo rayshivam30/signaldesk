@@ -52,7 +52,9 @@ pwsh scripts/setup-local.ps1
 The script creates local secrets when needed, starts the Compose stack, waits
 for service health, applies database migrations, and starts the API and web app.
 Open [http://localhost:5173](http://localhost:5173). The API is available at
-`http://localhost:5141`.
+`http://localhost:5141`. Outbound email is captured locally by Mailpit at
+[http://localhost:8025](http://localhost:8025); it does not send real email.
+This local Compose stack is the project's no-hosting-cost staging environment.
 
 The Development seed creates a demo organization and sample data. Sign in with
 one of these demo-only accounts:
@@ -110,6 +112,10 @@ are available with `npm run test:e2e:live` and require the Compose API at
 `localhost:5141`. PostgreSQL and RabbitMQ integration tests run when
 `SIGNALDESK_TEST_POSTGRES` and `SIGNALDESK_TEST_RABBITMQ_HOST` are configured;
 otherwise xUnit skips them.
+
+For local load and recovery exercises, see the [free-first deployment and
+recovery guide](docs/deployment.md). It includes a bounded k6 read test and
+PostgreSQL dump/restore scripts.
 
 ## Repository map
 

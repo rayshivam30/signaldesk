@@ -1,6 +1,6 @@
 targetScope = 'resourceGroup'
 
-@description('Azure region for the staging application.')
+@description('Azure region for the application.')
 param location string = resourceGroup().location
 @description('Commit-tagged API image, for example ghcr.io/org/signaldesk:sha.')
 param apiImage string
@@ -30,10 +30,16 @@ param smtpFromAddress string
 @secure()
 param inboundEmailSharedSecret string
 param environmentName string = 'signaldesk-staging'
+@description('ASP.NET Core environment name for the API.')
+param aspnetcoreEnvironment string = 'Staging'
+@description('Container App name for the API.')
+param apiAppName string = 'signaldesk-api'
+@description('Container App name for the frontend.')
+param frontendAppName string = 'signaldesk-frontend'
 
-var storageName = take(toLower('sd${uniqueString(resourceGroup().id)}'), 24)
-var apiName = 'signaldesk-api'
-var frontendName = 'signaldesk-frontend'
+var storageName = take(toLower('sd${uniqueString(resourceGroup().id, environmentName)}'), 24)
+var apiName = apiAppName
+var frontendName = frontendAppName
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: '${environmentName}-logs'
@@ -137,7 +143,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
         image: apiImage
         resources: { cpu: 1, memory: '2Gi' }
         env: [
-          { name: 'ASPNETCORE_ENVIRONMENT', value: 'Staging' }
+          { name: 'ASPNETCORE_ENVIRONMENT', value: aspnetcoreEnvironment }
           { name: 'ASPNETCORE_HTTP_PORTS', value: '8080' }
           { name: 'ConnectionStrings__Postgres', secretRef: 'postgres' }
           { name: 'ConnectionStrings__Redis', secretRef: 'redis' }

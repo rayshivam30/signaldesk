@@ -47,6 +47,7 @@ jobs:
           RabbitMQ__Password: ${{ secrets.STAGING_RABBITMQ_PASSWORD }}
           OpenSearch__Url: ${{ secrets.STAGING_OPENSEARCH_URL }}
         run: |
+          dotnet restore backend/SignalDesk.Api/SignalDesk.Api.csproj
           dotnet tool restore
           dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
 
@@ -88,7 +89,7 @@ jobs:
           az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
           deployment=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
-            --template-file infrastructure/azure/staging.bicep \
+            --template-file infrastructure/azure/application.bicep \
             --parameters location="$LOCATION" apiImage="$API_IMAGE" frontendImage="$FRONTEND_IMAGE" \
               ghcrUsername="$GHCR_USER" ghcrPassword="$GHCR_PASSWORD" \
               postgresConnection="$POSTGRES_CONNECTION" redisConnection="$REDIS_CONNECTION" \

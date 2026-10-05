@@ -35,11 +35,23 @@ jobs:
 
       - name: Resolve deploy SHA
         id: sha
+        env:
+          REQUESTED_IMAGE_SHA: ${{ inputs.image_sha }}
         run: |
-          SHA="${{ inputs.image_sha }}"
+          SHA="$REQUESTED_IMAGE_SHA"
           if [ -z "$SHA" ]; then SHA="${GITHUB_SHA}"; fi
+          if [[ ! "$SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "image_sha must be a full 40-character commit SHA" >&2
+            exit 1
+          fi
+          SHA="${SHA,,}"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Deploying image SHA: $SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout deployment source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
 
       - name: Log in to Azure (OIDC)
         uses: azure/login@v2
@@ -87,12 +99,17 @@ jobs:
           echo "API_IMAGE=$image:${DEPLOY_SHA}" >> "$GITHUB_ENV"
           echo "FRONTEND_IMAGE=$image-frontend:${DEPLOY_SHA}" >> "$GITHUB_ENV"
           echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
-          # Only build + push if the image for this SHA doesn't already exist
-          if ! docker manifest inspect "$image:${DEPLOY_SHA}" > /dev/null 2>&1; then
+          # Reuse published images by pulling them; otherwise build from the
+          # exact deployment commit checked out above.
+          if docker manifest inspect "$image:${DEPLOY_SHA}" > /dev/null 2>&1; then
+            docker pull "$image:${DEPLOY_SHA}"
+          else
             docker build --file backend/Dockerfile --tag "$image:${DEPLOY_SHA}" .
             docker push "$image:${DEPLOY_SHA}"
           fi
-          if ! docker manifest inspect "$image-frontend:${DEPLOY_SHA}" > /dev/null 2>&1; then
+          if docker manifest inspect "$image-frontend:${DEPLOY_SHA}" > /dev/null 2>&1; then
+            docker pull "$image-frontend:${DEPLOY_SHA}"
+          else
             docker build --file frontend/Dockerfile --tag "$image-frontend:${DEPLOY_SHA}" frontend
             docker push "$image-frontend:${DEPLOY_SHA}"
           fi
@@ -127,8 +144,10 @@ jobs:
           az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
           deployment=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
-            --template-file infrastructure/azure/staging.bicep \
+            --template-file infrastructure/azure/application.bicep \
             --parameters location="$LOCATION" apiImage="$API_IMAGE" frontendImage="$FRONTEND_IMAGE" \
+              environmentName='signaldesk-production' aspnetcoreEnvironment='Production' \
+              apiAppName='signaldesk-api-production' frontendAppName='signaldesk-frontend-production' \
               ghcrUsername="$GHCR_USER" ghcrPassword="$GHCR_PASSWORD" \
               postgresConnection="$POSTGRES_CONNECTION" redisConnection="$REDIS_CONNECTION" \
               rabbitHost="$RABBIT_HOST" rabbitPort="${RABBIT_PORT:-5672}" rabbitUsername="$RABBIT_USERNAME" rabbitPassword="$RABBIT_PASSWORD" \
@@ -137,7 +156,7 @@ jobs:
               smtpFromAddress="$SMTP_FROM_ADDRESS" inboundEmailSharedSecret="$INBOUND_EMAIL_SECRET" \
             --query properties.outputs --output json)
           frontend_url=$(echo "$deployment" | jq -r '.frontendUrl.value')
-          az containerapp update --name signaldesk-api --resource-group "$RESOURCE_GROUP" \
+          az containerapp update --name signaldesk-api-production --resource-group "$RESOURCE_GROUP" \
             --set-env-vars "Cors__AllowedOrigins__0=$frontend_url" "Email__Smtp__PublicWebUrl=$frontend_url" --output none
           echo "### ✅ Production deployed" >> "$GITHUB_STEP_SUMMARY"
           echo "URL: $frontend_url" >> "$GITHUB_STEP_SUMMARY"
@@ -147,7 +166,7 @@ jobs:
       - name: Smoke-test production health endpoint
         run: |
           api_url=$(az containerapp show \
-            --name signaldesk-api \
+            --name signaldesk-api-production \
             --resource-group "${{ inputs.resource_group }}" \
             --query properties.configuration.ingress.fqdn --output tsv)
           for attempt in {1..12}; do

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -16,6 +17,8 @@ import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage'
 import { CustomerPortalPage } from '@/features/portal/CustomerPortalPage'
 import { ProtectedRoute, PublicRoute, AdminRoute, CustomerRoute, AuthenticatedRoute } from '@/router/guards'
+import { useAuthStore } from '@/stores/authStore'
+import { useOrgStore } from '@/stores/orgStore'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +33,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <OrgSettingsBootstrap />
         <Routes>
           {/* Public routes (redirect to /tickets if already logged in) */}
           <Route element={<PublicRoute />}>
@@ -73,6 +77,16 @@ function App() {
       </BrowserRouter>
     </QueryClientProvider>
   )
+}
+
+/** Fetch org settings (incl. timezone) once per authenticated session. */
+function OrgSettingsBootstrap() {
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated)
+  const { loaded, fetchSettings } = useOrgStore()
+  useEffect(() => {
+    if (isAuthenticated && !loaded) void fetchSettings()
+  }, [isAuthenticated, loaded, fetchSettings])
+  return null
 }
 
 export default App

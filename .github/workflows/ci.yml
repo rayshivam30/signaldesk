@@ -158,6 +158,12 @@ jobs:
 
   live-e2e:
     name: Live API Lifecycle (Playwright)
+    # Full Compose stack is expensive; run on pushes to main and on every
+    # non-draft pull request. Drafts keep the fast validation loop.
+    if: |
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -213,6 +219,9 @@ jobs:
           RabbitMQ__Password: signaldesk_ci_rabbit
         run: |
           dotnet tool restore
+          # dotnet-ef needs project.assets.json for the API and its referenced
+          # Infrastructure project; tool restore only restores the CLI tool.
+          dotnet restore backend/SignalDesk.Api/SignalDesk.Api.csproj
           dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
 
       - name: Start API container

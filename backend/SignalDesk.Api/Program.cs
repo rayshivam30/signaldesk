@@ -244,6 +244,7 @@ try
     app.MapAnalyticsEndpoints();
     app.MapOutboxAdminEndpoints();
     app.MapTicketAttachmentEndpoints();
+    app.MapOrganizationSettingsEndpoints();
     app.MapHub<TicketUpdatesHub>("/hubs/tickets");
 
     // Health Check endpoint

@@ -33,4 +33,5 @@ SignalDesk_Production_Roadmap.pdf
 .vscode/*
 !.vscode/tasks.json
 backend/SignalDesk.Api/data/attachments/
-IMPROVEMENTS.md
+signaldesk_audit.md
+IMPROVEMENTS.mdIMPROVEMENTS.md

@@ -13,9 +13,10 @@ import { Avatar } from '@/components/ui/Avatar'
 import { Modal } from '@/components/ui/Modal'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { formatDateTime, timeAgo, getApiError } from '@/utils/format'
+import { formatDateTime, formatDateTimeInZone, timeAgo, getApiError } from '@/utils/format'
 import { AiPanel } from './AiPanel'
 import { useAuthStore } from '@/stores/authStore'
+import { useOrgStore } from '@/stores/orgStore'
 import { useTicketRealtime } from '@/hooks/useTicketRealtime'
 import { attachmentsApi } from '@/api/attachments'
 
@@ -336,6 +337,7 @@ function MessageBubble({ type, senderName, body, timestamp, isFirst }: MsgProps)
 // ── Right sidebar ─────────────────────────────────────────────────────────────
 
 function TicketSidebar({ ticket }: { ticket: TicketDto }) {
+  const timezone = useOrgStore(state => state.timezone)
   return (
     <div className="sd-style-843617bb">
       {/* Details */}
@@ -344,18 +346,18 @@ function TicketSidebar({ ticket }: { ticket: TicketDto }) {
         <DetailRow label="Email" value={ticket.customerEmail} />
         <DetailRow label="Assigned Agent" value={ticket.assignedAgentName ?? '—'} />
         <DetailRow label="Assigned Team" value={ticket.assignedTeamName ?? '—'} />
-        <DetailRow label="Created" value={formatDateTime(ticket.createdAt)} />
-        {ticket.resolvedAt && <DetailRow label="Resolved" value={formatDateTime(ticket.resolvedAt)} />}
+        <DetailRow label="Created" value={formatDateTimeInZone(ticket.createdAt, timezone)} />
+        {ticket.resolvedAt && <DetailRow label="Resolved" value={formatDateTimeInZone(ticket.resolvedAt, timezone)} />}
       </Section>
 
       {/* SLA */}
       {(ticket.firstResponseDeadline || ticket.resolutionDeadline) && (
-        <Section title="SLA">
+        <Section title={`SLA (${timezone})`}>
           {ticket.firstResponseDeadline && (
-            <SlaRow label="First Response" deadline={ticket.firstResponseDeadline} met={!!ticket.firstRespondedAt} />
+            <SlaRow label="First Response" deadline={ticket.firstResponseDeadline} met={!!ticket.firstRespondedAt} timezone={timezone} />
           )}
           {ticket.resolutionDeadline && (
-            <SlaRow label="Resolution" deadline={ticket.resolutionDeadline} met={!!ticket.resolvedAt} />
+            <SlaRow label="Resolution" deadline={ticket.resolutionDeadline} met={!!ticket.resolvedAt} timezone={timezone} />
           )}
         </Section>
       )}
@@ -386,7 +388,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   )
 }
 
-function SlaRow({ label, deadline, met }: { label: string; deadline: string; met: boolean }) {
+function SlaRow({ label, deadline, met, timezone }: { label: string; deadline: string; met: boolean; timezone: string }) {
   const [now, setNow] = useState(0)
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
@@ -400,7 +402,7 @@ function SlaRow({ label, deadline, met }: { label: string; deadline: string; met
     <div className="sd-style-51dc5bea">
       <span className="sd-style-5872de20">{label}</span>
       <span data-sla-state={slaState} className="sd-style-eed0f8fb sla-status">
-        {met ? '✓ Met' : breached ? '✗ Breached' : timeAgo(deadline)}
+        {met ? '✓ Met' : breached ? '✗ Breached' : formatDateTimeInZone(deadline, timezone)}
       </span>
     </div>
   )

@@ -348,9 +348,7 @@ namespace SignalDesk.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Timezone")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasDefaultValue("UTC")
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

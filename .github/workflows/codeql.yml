@@ -39,9 +39,19 @@ jobs:
           dotnet build backend/SignalDesk.slnx --configuration Release --no-restore
 
       - name: Perform CodeQL Analysis
+        id: analyze
         uses: github/codeql-action/analyze@v3
         with:
           category: csharp
+          upload: never
+
+      - name: Save CodeQL SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-csharp-sarif
+          path: ${{ steps.analyze.outputs.sarif-output }}
+          if-no-files-found: ignore
 
   analyse-javascript:
     name: Analyse TypeScript / JavaScript
@@ -62,6 +72,16 @@ jobs:
           queries: security-extended
 
       - name: Perform CodeQL Analysis
+        id: analyze
         uses: github/codeql-action/analyze@v3
         with:
           category: javascript-typescript
+          upload: never
+
+      - name: Save CodeQL SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-javascript-sarif
+          path: ${{ steps.analyze.outputs.sarif-output }}
+          if-no-files-found: ignore

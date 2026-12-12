@@ -639,15 +639,43 @@ time,
 .auth-title {
   margin-top: 0;
 }
+.auth-organization,
 .auth-password {
   position: relative;
+  min-width: 0;
 }
+.fill-demo,
+.password-visibility {
+  position: absolute;
+  background: transparent;
+  border: 0;
+  color: var(--text-link);
+}
+.fill-demo:hover { text-decoration: underline; }
+.fill-demo,
 .auth-password a {
   position: absolute;
   top: 0;
   right: 0;
   font-size: .84rem;
   font-weight: 550;
+}
+.auth-card .auth-password input {
+  padding-right: 44px;
+}
+.password-visibility {
+  right: 3px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--text-secondary);
+  border-radius: 6px;
+}
+.password-visibility:hover { color: var(--accent); }
+@media (max-width: 350px), (max-height: 520px) and (max-width: 610px) {
+  .fill-demo { font-size: .78rem; }
 }
 .auth-card .field-label {
   margin-bottom: 2px;

@@ -1,6 +1,31 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
+test('a failed sign-in offers a local demo fill without submitting or changing passwords silently', async ({ page }) => {
+  let submitted: string | undefined
+  await page.route('**/api/v1/auth/login', async route => {
+    submitted = route.request().postDataJSON().password
+    await route.fulfill({ status: 401 })
+  })
+  await page.goto('/login')
+  await page.fill('#login-org-slug', 'sample')
+  await page.fill('#login-email', 'me@example.test')
+  await page.fill('#login-password', 'typed password ')
+  await page.click('#login-submit')
+  await expect(page.getByRole('alert')).toContainText('space')
+  expect(submitted).toBe('typed password ')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(page.locator('#login-password')).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Fill demo account' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('#login-org-slug')).toHaveValue('acme-support')
+  await expect(page.locator('#login-email')).toHaveValue('admin@acme-support.demo')
+  await expect(page.locator('#login-password')).toHaveAttribute('type', 'password')
+  expect(submitted).toBe('typed password ')
+  await page.click('#login-submit')
+  await expect(page.getByRole('alert')).toContainText('Check your organization slug')
+})
+
 test('a visitor can explore sample tickets, sign up or sign in from home', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: 'Try the demo' }).click()

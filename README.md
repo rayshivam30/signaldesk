@@ -1,102 +1,107 @@
 # SignalDesk
 
-SignalDesk is an AI-assisted customer support operations platform. The web app
-uses React 19, TypeScript, and Vite; the API and background workers use .NET 10.
-PostgreSQL is the system of record, with Redis, RabbitMQ, and OpenSearch backing
-supporting workflows. AI features depend on an external provider configuration.
+[![CI](https://github.com/rayshivam30/signaldesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rayshivam30/signaldesk/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/rayshivam30/signaldesk/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/rayshivam30/signaldesk/actions/workflows/codeql.yml)
 
-## Product scope
+SignalDesk gives support teams a shared ticket queue and customers a portal to follow their requests. Agents can see who owns a ticket, when a reply is due, and what the customer has already been told. Optional AI drafts link back to knowledge articles for review.
 
-The current agent console includes:
+[Run locally](#run-locally) · [Demo accounts](#demo-accounts) · [Product tour](#product-tour) · [Development](#development) · [Documentation](#documentation)
 
-- Organization registration, cookie-based sign-in, and rotating refresh sessions.
-- Tenant-scoped ticket queues, search, assignment, escalation, resolution, and
-  reopening.
-- Agent replies, internal notes, and real-time updates through SignalR.
-- SLA tracking, notifications, and ticket and workload analytics.
-- AI-assisted triage and reply drafts, plus a versioned knowledge base with
-  semantic search.
-- Customer and team administration, role-based access, and tenant-scoped
-  attachments.
-- Transactional outbox delivery through RabbitMQ, with at-least-once semantics.
-
-## Current boundaries
-
-- Customer accounts are created through organization-admin invitations;
-  unrestricted customer self-registration is not available.
-- Inbound email needs a provider webhook adapter for the documented signed
-  payload. Outbound email needs SMTP configuration.
-- Uploads validate size, type and file signature. Outside Development, configure
-  a private ClamAV daemon using CLAMAV_HOST and CLAMAV_PORT before uploading.
-  Development skips the daemon only when no scanner is configured.
-- Analytics are live tenant-scoped aggregates, not a historical warehouse.
-- Performance targets need to be measured with the authenticated load probe and
-  dedicated seeded data; unit tests alone do not establish them.
+![SignalDesk homepage with an interactive sample ticket queue](docs/screenshots/home.png)
 
 ## Run locally
 
-### Requirements
+You'll need **Docker with Compose**, the **.NET 10 SDK** and **PowerShell 7.2+**. The Docker build includes Node.js. Install Node.js 22 and npm on your host only if you plan to work on the frontend.
 
-- .NET 10 SDK
-- Node.js 22 and npm
-- Docker Desktop with Docker Compose
-- PowerShell 7 or later
-
-### Full local application
-
-From the repository root, run:
+From the repository root, run this command in PowerShell.
 
 ```powershell
 pwsh scripts/setup-local.ps1
 ```
 
-The script creates local secrets when needed, starts the Compose stack, waits
-for service health, applies database migrations, and starts the API and web app.
-Open [http://localhost:5173](http://localhost:5173). The API is available at
-`http://localhost:5141`. Outbound email is captured locally by Mailpit at
-[http://localhost:8025](http://localhost:8025); it does not send real email.
-This local Compose stack is the project's no-hosting-cost staging environment.
+The script generates secrets in `.env` on first run, starts the services, applies database migrations and checks API health. Keep `.env` out of version control.
 
-The Development seed creates a demo organization and sample data. Sign in with
-one of these demo-only accounts:
+| Open | What to try |
+| --- | --- |
+| [SignalDesk](http://localhost:5173/) | Choose **Try the demo** to filter sample tickets without signing in. |
+| [Sign in](http://localhost:5173/login) | Use a demo account below to work with tickets in PostgreSQL. |
+| [Mailpit](http://localhost:8025/) | Read local invitations, password resets and ticket replies. The default setup keeps email on your machine. |
+| [API health](http://localhost:5141/health) | Check that the API and its dependencies report `Healthy`. |
 
-| Role | Email | Password |
+To stop the stack and keep its named volumes, run `docker compose --profile application down`.
+
+## Demo accounts
+
+Use the organization slug **`acme-support`** and password **`Demo@SignalDesk1!`** with any of these local accounts.
+
+| Role | Email | Start here |
 | --- | --- | --- |
-| Admin | `admin@acme-support.demo` | `Demo@SignalDesk1!` |
-| Manager | `manager@acme-support.demo` | `Demo@SignalDesk1!` |
-| Agent | `sam@acme-support.demo` | `Demo@SignalDesk1!` |
-| Agent | `riley@acme-support.demo` | `Demo@SignalDesk1!` |
+| Administrator | `admin@acme-support.demo` | Invite users, review audit events and manage workspace settings. |
+| Manager | `manager@acme-support.demo` | Review workload, SLA policies and knowledge articles. |
+| Agent | `sam@acme-support.demo` or `riley@acme-support.demo` | Open **My tickets** and try the reply editor. |
 
-Organization slug: `acme-support`. These credentials are for local demo use
-only. Demo seeding is enabled in Development or with
-`SIGNALDESK_SEED_DEMO=true`.
+The local Vite development server also offers **Fill demo account**. The Compose frontend serves a production build, so enter the values manually there.
 
-### Host-based development
+<details>
+<summary>Getting a 401 when signing in?</summary>
 
-For frontend development, start the local API and dependencies first using the
-setup instructions above, then run Vite in another terminal:
+- Use the slug `acme-support`, including the hyphen. The display name is **Acme Support**.
+- Use the eye icon to check the final `!` and any spaces copied with the password.
+- After five failed attempts, wait for the 15-minute lockout window to expire.
+- Demo data is seeded in Development or when `SIGNALDESK_SEED_DEMO=true`. Restarting preserves existing demo accounts and any changed passwords. Use **Forgot password?** and check Mailpit for the reset link.
+
+</details>
+
+> [!IMPORTANT]
+> Use these shared accounts only on an isolated local stack. Before exposing the app to users, run outside Development, disable demo seeding and use a database without demo accounts.
+
+## Product tour
+
+![Agent ticket queue with search, SLA filters, priorities and ownership](docs/screenshots/queue.png)
+
+1. **Find a request.** Filter by **Unassigned** or **SLA at risk**, search by customer or ticket number, and save a view in your browser.
+2. **Coordinate with the team.** Assign the ticket and start work. Internal notes stay private. Customer replies and internal notes keep separate drafts.
+3. **Send a reply.** Use a template or, with AI configured, check the cited articles and edit the suggested response. The agent decides what to send. Inspect the outgoing message in Mailpit.
+4. **Follow up as a customer.** An administrator can invite a customer from **Users** by linking a matching customer record. Accept the invitation from Mailpit in a separate browser profile, then open the portal to attach a file, rate a resolution or reply within the default 48-hour reopen window.
+
+[Mobile queue](docs/screenshots/mobile.png) · [Analytics dashboard](docs/screenshots/analytics.png) · [Agent guide](docs/agent-guide.md)
+
+## Development
+
+| Area | Implementation |
+| --- | --- |
+| [Frontend](frontend/) | React 19, TypeScript, Vite, TanStack Query and Zustand |
+| [API and workers](backend/) | ASP.NET Core 10, EF Core, MediatR and SignalR |
+| [Local services](docker-compose.yml) | PostgreSQL for durable records, Redis for shared state, RabbitMQ for events and OpenSearch for search |
+| [Operations](infrastructure/) | Optional OpenTelemetry, Prometheus, Grafana and Jaeger configuration |
+
+### Frontend with hot reload
+
+After local setup, stop just the Compose frontend to free port 5173. Leave the API and supporting services running.
 
 ```powershell
+docker compose --profile application stop frontend
 Set-Location frontend
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Vite proxies `/api` and `/hubs` to `http://localhost:5141`. See the
-[frontend README](frontend/README.md) for frontend-specific commands.
+Open [the Vite app](http://127.0.0.1:5173/). Vite proxies `/api` and `/hubs` to the API on port 5141. To return to Compose, stop Vite and run `docker compose --profile application start frontend` from the repository root.
 
-## Validate changes
+### Validate changes
 
-From the repository root:
+Run the backend checks from the repository root.
 
 ```powershell
 dotnet tool restore
-dotnet restore backend/SignalDesk.slnx
+dotnet restore backend/SignalDesk.slnx -p:NuGetAudit=true -p:NuGetAuditLevel=high -p:NuGetAuditMode=all '-p:WarningsAsErrors=NU1903%3BNU1904'
 dotnet build backend/SignalDesk.slnx --configuration Release --no-restore
 dotnet test backend/SignalDesk.slnx --configuration Release --no-build
 ```
 
-From `frontend/`:
+PostgreSQL and RabbitMQ integration tests require a dedicated test database and broker. Set `SIGNALDESK_TEST_POSTGRES` and `SIGNALDESK_TEST_RABBITMQ_HOST` to enable them. See [CI](.github/workflows/ci.yml) for the isolated service configuration. Without those variables, the corresponding tests skip.
+
+Run the frontend checks from `frontend/` with Node.js 22.
 
 ```powershell
 npm ci
@@ -108,41 +113,24 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The standard Playwright browser journeys mock API responses. Live browser tests
-are available with `npm run test:e2e:live` and require the Compose API at
-`localhost:5141`. PostgreSQL and RabbitMQ integration tests run when
-`SIGNALDESK_TEST_POSTGRES` and `SIGNALDESK_TEST_RABBITMQ_HOST` are configured;
-otherwise xUnit skips them.
+The standard browser suite mocks API responses. For live tests, use a fresh local development stack with the API and Mailpit running. Stop the Compose frontend so Playwright can start Vite on port 5173. These tests create organizations and send mail to the local inbox.
 
-For local load and recovery exercises, see the [free-first deployment and
-recovery guide](docs/deployment.md). It includes a bounded k6 read test and
-PostgreSQL dump/restore scripts.
+```powershell
+$env:SIGNALDESK_TEST_MAILPIT = 'http://127.0.0.1:8025'
+npm run test:e2e:live
+```
 
-### Workspace and pilot checks
+### Before deployment
 
-The [pilot checklist](docs/pilot-checks.md) covers session isolation, agent and
-customer flows, file storage, reporting, and the local verification results.
-To include invitation and reply delivery in the live Playwright suite, set
-`SIGNALDESK_TEST_MAILPIT` to the isolated Mailpit URL (normally
-`http://127.0.0.1:8025`) and run the suite against a fresh development stack.
-
-## Repository map
-
-| Path | Contents |
-| --- | --- |
-| `backend/` | .NET solution: API, Application, Domain, and Infrastructure projects |
-| `frontend/` | React and TypeScript single-page application |
-| `infrastructure/` | Local OpenTelemetry, Prometheus, Grafana, and Jaeger configuration |
-| `scripts/` | Local setup and authenticated load-test probe |
-| `docs/` | Product requirements, API and event contracts, architecture, and operations docs |
-| `.github/workflows/` | CI, security scanning, and deployment workflows |
+- **AI** is optional. Configure the provider, model and API key in the [environment settings](.env.example) after reviewing what customer data may be shared.
+- **Email** needs an SMTP relay and a public web URL. Inbound mail requires a provider adapter for the [signed webhook](docs/operator-guide.md).
+- **Uploads** require a private ClamAV daemon outside Development. Set `CLAMAV_HOST` and `CLAMAV_PORT`. Back up attachment files and Data Protection keys separately from PostgreSQL.
+- **Recovery and load** need a staging rehearsal. The [pilot checklist](docs/pilot-checks.md) records the local checks and remaining deployment work.
 
 ## Documentation
 
-- [Architecture overview](docs/architecture/system-architecture.md)
-- [API conventions](docs/api/conventions.md)
-- [Event contracts](docs/events/contracts.md)
-- [Deployment and recovery](docs/deployment.md)
-- [Secrets management](docs/security/secrets-management.md)
-- [Threat model](docs/security/threat-model.md)
-- [Architecture decision records](docs/adr/README.md)
+| For | Guides |
+| --- | --- |
+| Support teams | [Agent workflow](docs/agent-guide.md) · [Ticket lifecycle](docs/requirements/ticket-lifecycle.md) |
+| Developers | [Frontend](frontend/README.md) · [Architecture](docs/architecture/system-architecture.md) · [Design decisions](docs/adr/README.md) · [API conventions](docs/api/conventions.md) · [Events](docs/events/contracts.md) |
+| Operators | [Operations](docs/operator-guide.md) · [Deployment and recovery](docs/deployment.md) · [Secrets](docs/security/secrets-management.md) · [Threat model](docs/security/threat-model.md) |

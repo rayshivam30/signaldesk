@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { isAxiosError } from 'axios'
+import { Eye, EyeOff } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { getApiError } from '@/utils/format'
+
+const localDemo = import.meta.env.DEV && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -13,9 +17,19 @@ export function LoginPage() {
   const [slug, setSlug] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [mfaCode, setMfaCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  function fillDemo() {
+    setSlug('acme-support')
+    setEmail('admin@acme-support.demo')
+    setPassword('Demo@SignalDesk1!')
+    setShowPassword(false)
+    setMfaCode('')
+    setError('')
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -32,7 +46,13 @@ export function LoginPage() {
       setAuth(user, expiresAt)
       navigate(user.role === 'Customer' ? '/portal' + window.location.search : '/tickets')
     } catch (err) {
-      setError(getApiError(err))
+      if (isAxiosError(err) && err.response?.status === 401) {
+        setError(password !== password.trim()
+          ? 'Sign-in failed. Your password starts or ends with a space. Check that it was intentional.'
+          : 'Sign-in failed. Check your organization slug, email, password and any authenticator code.')
+      } else {
+        setError(getApiError(err))
+      }
     } finally {
       setLoading(false)
     }
@@ -52,16 +72,25 @@ export function LoginPage() {
           </div>
         )}
 
-        <Input
-          id="login-org-slug"
-          label="Organization Slug"
-          type="text"
-          value={slug}
-          onChange={(e) => setSlug(e.target.value)}
-          placeholder="my-company"
-          autoComplete="organization"
-          required
-        />
+        <div className="auth-organization">
+          {localDemo && (
+            <button type="button" className="fill-demo" onClick={fillDemo} disabled={loading}>
+              Fill demo account
+            </button>
+          )}
+          <Input
+            id="login-org-slug"
+            label="Organization Slug"
+            type="text"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            placeholder="my-company"
+            autoComplete="organization"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
+        </div>
         <Input
           id="login-email"
           label="Email"
@@ -77,13 +106,23 @@ export function LoginPage() {
           <Input
             id="login-password"
             label="Password"
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••••••"
             autoComplete="current-password"
+            autoCapitalize="none"
+            spellCheck={false}
             required
           />
+          <button
+            type="button"
+            className="password-visibility"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword(!showPassword)}
+          >
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
         </div>
 
         <details className="mfa-toggle">

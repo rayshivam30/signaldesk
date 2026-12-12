@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
 using System.Text;
@@ -142,6 +143,7 @@ try
         throw new InvalidOperationException("JWT signing key must be configured with at least 32 bytes.");
 
     var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSigningKey));
+    builder.Services.AddSingleton(new SignalDesk.Application.Features.Tickets.Commands.ReopenPolicy(builder.Configuration.GetValue("AutoClose:IdleHours", 48)));
     builder.Services.AddSingleton<IAccessTokenService, JwtTokenService>();
     builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
     builder.Services
@@ -228,6 +230,23 @@ try
     app.UseMiddleware<TenantMiddleware>();
 
     app.UseAuthorization();
+    app.Use(async (context, next) =>
+    {
+        if (context.User.Identity?.IsAuthenticated == true &&
+            context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>() != null &&
+            context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() == null)
+        {
+            var db = context.RequestServices.GetRequiredService<IApplicationDbContext>();
+            if (!Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+                || !Enum.TryParse<UserRole>(context.User.FindFirstValue(ClaimTypes.Role), out var role)
+                || !await db.Users.AnyAsync(u => u.Id == id && u.Status == "Active" && u.Role == role, context.RequestAborted))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+        }
+        await next();
+    });
 
     // OpenAPI (dev only)
     if (app.Environment.IsDevelopment())
@@ -239,6 +258,7 @@ try
 
     // Domain endpoints
     app.MapIdentityEndpoints();
+    app.MapWorkspaceEndpoints();
     app.MapInboundEmailEndpoints();
     app.MapCustomerPortalEndpoints();
     app.MapTicketEndpoints();

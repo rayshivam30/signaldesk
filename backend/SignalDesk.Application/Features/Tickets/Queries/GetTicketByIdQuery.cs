@@ -53,7 +53,7 @@ public class GetTicketByIdQueryHandler : IRequestHandler<GetTicketByIdQuery, Tic
                 t.ResolvedAt,
                 t.CreatedAt,
                 t.UpdatedAt
-            ))
+            ) { Version = t.Version, ResolutionSlaPausedAt = t.ResolutionSlaPausedAt })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (ticket is null)

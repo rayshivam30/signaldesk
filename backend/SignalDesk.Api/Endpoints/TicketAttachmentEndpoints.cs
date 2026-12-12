@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using SignalDesk.Api.Security;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using SignalDesk.Application.Common.Interfaces;
@@ -19,6 +20,20 @@ public static class TicketAttachmentEndpoints
     {
         var group = app.MapGroup("/api/v1/tickets/{ticketId:guid}/attachments").WithTags("Ticket attachments")
             .RequireAuthorization("SupportStaff");
+        var portal = app.MapGroup("/api/v1/portal/tickets/{ticketId:guid}/attachments")
+            .RequireAuthorization("CustomerPortal")
+            .AddEndpointFilter(async (invocation, next) =>
+            {
+                var context = invocation.HttpContext;
+                var db = context.RequestServices.GetRequiredService<IApplicationDbContext>();
+                var customer = await CustomerPortalEndpoints.CustomerId(context, db, context.RequestAborted);
+                var id = Guid.Parse(context.Request.RouteValues["ticketId"]!.ToString()!);
+                if (customer == null || !await db.Tickets.AnyAsync(t => t.Id == id && t.CustomerId == customer &&
+                    t.Status != SignalDesk.Domain.Enums.TicketStatus.Closed, context.RequestAborted))
+                    return Results.NotFound();
+                return await next(invocation);
+            });
+        portal.MapPost("/", UploadAsync);
         group.MapGet("/", ListAsync);
         group.MapPost("/", UploadAsync).WithSummary("Upload a tenant-scoped ticket attachment (10 MiB maximum)");
         group.MapGet("/{attachmentId:guid}", DownloadAsync);
@@ -64,6 +79,22 @@ public static class TicketAttachmentEndpoints
         await file.CopyToAsync(memory, ct);
         var bytes = memory.ToArray();
         if (!HasValidSignature(extension, bytes)) return Results.BadRequest(new { title = "The file contents do not match its declared type." });
+
+        var scanner = configuration["Attachments:ScannerHost"];
+        if (!string.IsNullOrWhiteSpace(scanner))
+        {
+            try
+            {
+                if (!await AttachmentScanner.IsCleanAsync(bytes, scanner, configuration.GetValue("Attachments:ScannerPort", 3310), ct))
+                    return Results.BadRequest(new { title = "The file did not pass malware scanning." });
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+            {
+                return Results.Problem("File scanning is temporarily unavailable.", statusCode: 503);
+            }
+        }
+        else if (!environment.IsDevelopment())
+            return Results.Problem("Configure attachment scanning before accepting files.", statusCode: 503);
 
         var id = Guid.NewGuid();
         var relativePath = Path.Combine(tenant.OrganizationId.Value.ToString("N"), ticketId.ToString("N"), id.ToString("N"));
@@ -112,12 +143,19 @@ public static class TicketAttachmentEndpoints
         return Results.File(stream, file.ContentType, file.OriginalFileName, enableRangeProcessing: false);
     }
 
+    private static bool IsPlainText(byte[] bytes)
+    {
+        if (bytes.Contains((byte)0)) return false;
+        try { return new System.Text.UTF8Encoding(false, true).GetCharCount(bytes) > 0; }
+        catch (System.Text.DecoderFallbackException) { return false; }
+    }
+
     private static bool HasValidSignature(string extension, byte[] bytes) => extension.ToLowerInvariant() switch
     {
         ".pdf" => bytes.Length >= 5 && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8),
         ".png" => bytes.Length >= 8 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
         ".jpg" or ".jpeg" => bytes.Length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff,
-        ".txt" => !bytes.Contains((byte)0) && System.Text.Encoding.UTF8.GetCharCount(bytes) >= 0,
+        ".txt" => IsPlainText(bytes),
         _ => false
     };
 }

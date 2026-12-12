@@ -78,6 +78,6 @@ public class StartWorkCommandHandler : IRequestHandler<StartWorkCommand, TicketD
             ticket.Status, ticket.Priority,
             ticket.FirstResponseDeadline, ticket.ResolutionDeadline,
             ticket.FirstRespondedAt, ticket.ResolvedAt,
-            ticket.CreatedAt, ticket.UpdatedAt);
+            ticket.CreatedAt, ticket.UpdatedAt) { Version = ticket.Version, ResolutionSlaPausedAt = ticket.ResolutionSlaPausedAt };
     }
 }

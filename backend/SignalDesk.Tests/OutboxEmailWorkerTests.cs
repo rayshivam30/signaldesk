@@ -13,6 +13,18 @@ namespace SignalDesk.Tests;
 public sealed class OutboxEmailWorkerTests
 {
     [Fact]
+    public void ReplyMail_PreservesRecipientBodyAndDeepLink()
+    {
+        var ticketId = Guid.NewGuid();
+        var json = JsonSerializer.Serialize(new { ticketId, ticketNumber = 41, recipientEmail = "pat@example.test", subject = "Question", body = "Answer" });
+        var mail = OutboxEmailWorker.BuildTicketReplyEmail(json, "https://desk.example.test/");
+        Assert.Equal("pat@example.test", mail.Recipient);
+        Assert.Contains("#41", mail.Subject);
+        Assert.Contains("Answer", mail.Body);
+        Assert.Contains($"/portal?ticket={ticketId}", mail.Body);
+    }
+
+    [Fact]
     public async Task AccountEmail_IsDecryptedSentAndMarkedProcessed()
     {
         var organizationId = Guid.NewGuid();

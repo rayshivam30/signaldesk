@@ -69,7 +69,8 @@ public sealed class OpenSearchTicketSearchService : ITicketSearchService
     {
         var term = query.Trim().ToLowerInvariant();
         var source = _db.Tickets.AsNoTracking().Where(t => t.OrganizationId == organizationId &&
-            (t.Subject.ToLower().Contains(term) || t.Description.ToLower().Contains(term)));
+            (t.Subject.ToLower().Contains(term) || t.Description.ToLower().Contains(term) || t.Customer!.Name.ToLower().Contains(term) ||
+               t.Customer.Email.ToLower().Contains(term) || t.Messages.Any(m => m.Body.ToLower().Contains(term))));
         if (Enum.TryParse<TicketStatus>(filters.Status, true, out var status)) source = source.Where(t => t.Status == status);
         if (Enum.TryParse<TicketPriority>(filters.Priority, true, out var priority)) source = source.Where(t => t.Priority == priority);
         if (filters.AssignedAgentId.HasValue) source = source.Where(t => t.AssignedAgentId == filters.AssignedAgentId.Value);
@@ -79,7 +80,7 @@ public sealed class OpenSearchTicketSearchService : ITicketSearchService
             .Select(t => new TicketDto(t.Id, t.TicketNumber, t.OrganizationId, t.CustomerId,
                 t.Customer!.Name, t.Customer.Email, t.AssignedAgentId, t.AssignedAgent!.FullName,
                 t.AssignedTeamId, t.AssignedTeam!.Name, t.Subject, t.Description, t.Status, t.Priority,
-                t.FirstResponseDeadline, t.ResolutionDeadline, t.FirstRespondedAt, t.ResolvedAt, t.CreatedAt, t.UpdatedAt))
+                t.FirstResponseDeadline, t.ResolutionDeadline, t.FirstRespondedAt, t.ResolvedAt, t.CreatedAt, t.UpdatedAt) { Version = t.Version, ResolutionSlaPausedAt = t.ResolutionSlaPausedAt })
             .ToListAsync(ct);
         return PagedResult<TicketDto>.Create(items, page, pageSize, total);
     }

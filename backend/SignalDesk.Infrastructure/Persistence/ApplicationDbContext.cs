@@ -160,13 +160,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
     }
 
+    internal bool PreserveSeedDates { get; set; }
+
     private void PrepareChanges()
     {
         var now = DateTimeOffset.UtcNow;
 
         foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
         {
-            if (entry.State == EntityState.Added)
+            if (entry.State == EntityState.Added && !PreserveSeedDates)
             {
                 entry.Entity.CreatedAt = now;
                 entry.Entity.UpdatedAt = now;

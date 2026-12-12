@@ -10,22 +10,27 @@ export function LoginPage() {
   const navigate = useNavigate()
   const { setAuth } = useAuthStore()
 
-  const [slug, setSlug]         = useState('')
-  const [email, setEmail]       = useState('')
+  const [slug, setSlug] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [mfaCode, setMfaCode]   = useState('')
-  const [error, setError]       = useState('')
-  const [loading, setLoading]   = useState(false)
+  const [mfaCode, setMfaCode] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const res = await authApi.login({ organizationSlug: slug, email, password, mfaCode: mfaCode || undefined })
+      const res = await authApi.login({
+        organizationSlug: slug,
+        email,
+        password,
+        mfaCode: mfaCode || undefined,
+      })
       const { expiresAt, user } = res.data
       setAuth(user, expiresAt)
-      navigate(user.role === 'Customer' ? '/portal' : '/tickets')
+      navigate(user.role === 'Customer' ? '/portal' + window.location.search : '/tickets')
     } catch (err) {
       setError(getApiError(err))
     } finally {
@@ -37,13 +42,14 @@ export function LoginPage() {
     <AuthShell>
       <form onSubmit={handleSubmit} className="auth-form">
         <div className="auth-logo">
-          <img src="/favicon.svg" alt="" width="38" height="38" />
           <h1 className="auth-title gradient-text">Sign in to SignalDesk</h1>
-          <p className="auth-subtitle">Customer support operations platform</p>
+          <p className="auth-subtitle">Enter your workspace details to continue.</p>
         </div>
 
         {error && (
-          <div role="alert" className="auth-error">{error}</div>
+          <div role="alert" className="auth-error">
+            {error}
+          </div>
         )}
 
         <Input
@@ -57,15 +63,6 @@ export function LoginPage() {
           required
         />
         <Input
-          id="login-mfa"
-          label="Authenticator code (if enabled)"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          value={mfaCode}
-          onChange={event => setMfaCode(event.target.value)}
-          maxLength={6}
-        />
-        <Input
           id="login-email"
           label="Email"
           type="email"
@@ -75,27 +72,41 @@ export function LoginPage() {
           autoComplete="email"
           required
         />
-        <Input
-          id="login-password"
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••••••"
-          autoComplete="current-password"
-          required
-        />
+        <div className="auth-password">
+          <Link to="/forgot-password">Forgot password?</Link>
+          <Input
+            id="login-password"
+            label="Password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••••••"
+            autoComplete="current-password"
+            required
+          />
+        </div>
 
+        <details className="mfa-toggle">
+          <summary>Use an authenticator code</summary>
+          <Input
+            id="login-mfa"
+            label="Authenticator code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={mfaCode}
+            onChange={(event) => setMfaCode(event.target.value)}
+            maxLength={6}
+          />
+        </details>
         <Button id="login-submit" type="submit" loading={loading} size="lg" className="w-full">
           Sign In
         </Button>
 
         <p className="auth-footer-text">
           New to SignalDesk?{' '}
-          <Link to="/register" className="auth-link">Register your organization</Link>
-        </p>
-        <p className="auth-footer-text">
-          <Link to="/forgot-password">Forgot your password?</Link>
+          <Link to="/register" className="auth-link">
+            Sign up
+          </Link>
         </p>
       </form>
     </AuthShell>
@@ -105,9 +116,67 @@ export function LoginPage() {
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth-shell">
-      <div className="auth-bg-blob auth-bg-blob-left" aria-hidden="true" />
-      <div className="auth-bg-blob auth-bg-blob-right" aria-hidden="true" />
-      <div className="auth-card">{children}</div>
+      <main className="auth-pane">
+        <Link to="/" className="wordmark" aria-label="SignalDesk home">
+          <img src="/favicon.svg" alt="" width="34" height="34" />
+          SignalDesk
+        </Link>
+        <div className="auth-card">{children}</div>
+      </main>
+      <div className="auth-art" aria-hidden="true">
+        <div className="art-title">
+          <span>SignalDesk / Support workspace</span>
+          <h2>
+            Every conversation
+            <br />
+            in good hands.
+          </h2>
+        </div>
+        <svg viewBox="0 0 600 550" fill="none">
+          <defs>
+            <linearGradient id="beam" x2=".8" y2="1">
+              <stop stopColor="#fff" />
+              <stop offset="1" stopColor="#81e0ff" />
+            </linearGradient>
+          </defs>
+          {Array.from({ length: 35 }, (_, i) => (
+            <path
+              key={i}
+              d={`M-5 ${190 + i * 9} C 140 ${-100 + i * 16}, 350 ${670 - i * 12}, 610 ${100 + i * 11}`}
+              stroke="url(#beam)"
+              opacity=".5"
+            />
+          ))}
+          <g transform="translate(136 95) rotate(-10 110 90)">
+            <path
+              fill="url(#beam)"
+              d="M0 46Q0 0 48 0H190Q238 0 238 48V122Q238 172 190 172H100L37 218V170Q0 163 0 121Z"
+            />
+            {[67, 118, 169].map((x) => (
+              <circle key={x} cx={x} cy="86" r="14" fill="#2460df" />
+            ))}
+          </g>
+          <g transform="translate(284 207) rotate(10 89 72)">
+            <path
+              fill="#bdf6b7"
+              d="M0 36Q0 0 36 0H142Q178 0 178 36V100Q178 136 145 136V176L92 136H36Q0 136 0 100Z"
+            />
+            <path
+              d="m57 68 21 21 42-44"
+              stroke="#104693"
+              strokeWidth="14"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+          <path
+            d="M417 47v40m-20-20h40M105 331v30m-15-15h30"
+            stroke="white"
+            strokeWidth="5"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
     </div>
   )
 }

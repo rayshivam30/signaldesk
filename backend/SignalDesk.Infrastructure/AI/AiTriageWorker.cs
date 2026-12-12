@@ -323,7 +323,7 @@ public sealed class AiTriageWorker : BackgroundService
                 urgencyScore = result.UrgencyScore,
                 keySummaryPoints = result.KeySummaryPoints,
                 suggestedResponseDraft = result.SuggestedResponseDraft,
-                knowledgeSources = relevantArticles.Select(a => new { a.Id, a.Version, a.Title }).ToArray()
+                knowledgeSources = relevantArticles.Select(a => new { id = a.Id, version = a.Version, title = a.Title }).ToArray()
             })
             : "{}";
 

@@ -189,7 +189,7 @@ jobs:
           RABBITMQ_PASSWORD=signaldesk_ci_rabbit
           GRAFANA_ADMIN_PASSWORD=signaldesk_ci_grafana
           JWT_SIGNING_KEY=signaldesk-ci-key-please-replace-before-production-2026
-          CORS_ALLOWED_ORIGIN=http://localhost:5173
+          CORS_ALLOWED_ORIGIN=http://127.0.0.1:5173
           SIGNALDESK_SEED_DEMO=false
           ASPNETCORE_ENVIRONMENT=Development
           EOF
@@ -225,7 +225,7 @@ jobs:
           dotnet ef database update --project backend/SignalDesk.Infrastructure --startup-project backend/SignalDesk.Api
 
       - name: Start API container
-        run: docker compose --profile application up -d --build api
+        run: docker compose --profile application up -d --build api mailpit
 
       - name: Wait for API
         run: |
@@ -247,6 +247,7 @@ jobs:
         env:
           CI: true
           SIGNALDESK_API_URL: http://localhost:5141
+          SIGNALDESK_TEST_MAILPIT: http://127.0.0.1:8025
         run: npm run test:e2e:live
 
       - name: Publish live Playwright artifacts

@@ -30,21 +30,26 @@ async function openTicketQueue(page: import('@playwright/test').Page, failCreate
   let submittedBody: Record<string, unknown> | undefined
   let created = false
   await page.addInitScript(() => {
-    localStorage.setItem('sd_user', JSON.stringify({
-      id: '44444444-4444-4444-8444-444444444444',
-      organizationId: '33333333-3333-4333-8333-333333333333',
-      email: 'agent@example.test',
-      fullName: 'Test Agent',
-      role: 'SupportAgent',
-      status: 'Active',
-    }))
+    localStorage.setItem(
+      'sd_user',
+      JSON.stringify({
+        id: '44444444-4444-4444-8444-444444444444',
+        organizationId: '33333333-3333-4333-8333-333333333333',
+        email: 'agent@example.test',
+        fullName: 'Test Agent',
+        role: 'SupportAgent',
+        status: 'Active',
+      }),
+    )
     localStorage.setItem('sd_expires', new Date(Date.now() + 30 * 60 * 1000).toISOString())
   })
 
-  await page.route('**/api/v1/organization/settings', route =>
-    route.fulfill({ json: { name: 'Test Org', timezone: 'UTC' } }))
-  await page.route('**/api/v1/auth/refresh', route =>
-    route.fulfill({ json: { expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() } }))
+  await page.route('**/api/v1/organization/settings', (route) =>
+    route.fulfill({ json: { name: 'Test Org', timezone: 'UTC' } }),
+  )
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({ json: { expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() } }),
+  )
   await page.route('**/api/v1/tickets**', async (route) => {
     if (route.request().method() === 'POST') {
       submittedBody = route.request().postDataJSON() as Record<string, unknown>
@@ -56,13 +61,25 @@ async function openTicketQueue(page: import('@playwright/test').Page, failCreate
       await route.fulfill({ status: 201, json: { data: ticket } })
       return
     }
-    await route.fulfill({ json: {
-      data: created ? [ticket] : [],
-      pagination: { page: 1, pageSize: 20, totalCount: created ? 1 : 0, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
-    } })
+    await route.fulfill({
+      json: {
+        data: created ? [ticket] : [],
+        pagination: {
+          page: 1,
+          pageSize: 20,
+          totalCount: created ? 1 : 0,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
+      },
+    })
   })
   await page.route('**/api/v1/customers**', async (route) => {
-    await route.fulfill({ json: { data: [{ id: customerId, name: 'Casey Customer', email: 'casey@example.test' }] } })
+    expect(new URL(route.request().url()).searchParams.get('page')).toBe('1')
+    await route.fulfill({
+      json: { data: [{ id: customerId, name: 'Casey Customer', email: 'casey@example.test' }] },
+    })
   })
   await page.route('**/hubs/tickets/**', (route) => route.abort())
 
@@ -97,6 +114,7 @@ test('ticket creation errors stay visible and keep the form open', async ({ page
   await page.getByRole('button', { name: 'New Ticket' }).click()
   await page.getByRole('dialog').locator('select').first().selectOption(customerId)
   await page.locator('#ticket-subject').fill(ticket.subject)
+  await page.locator('#ticket-description').fill(ticket.description)
   await page.getByRole('button', { name: 'Create Ticket' }).click()
 
   await expect(page.getByText('Customer is no longer available.')).toBeVisible()

@@ -23,4 +23,8 @@ public record TicketDto(
     DateTimeOffset? ResolvedAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt
-);
+)
+{
+    public uint Version { get; init; }
+    public DateTimeOffset? ResolutionSlaPausedAt { get; init; }
+}

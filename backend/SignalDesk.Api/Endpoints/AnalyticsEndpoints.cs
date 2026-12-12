@@ -34,7 +34,7 @@ public static class AnalyticsEndpoints
                 .Select(ticket => new { ticket.ResolvedAt, ticket.ResolutionDeadline }).ToListAsync(ct);
             var slaHitRate = resolved.Count == 0 ? (double?)null
                 : (double)resolved.Count(item => item.ResolvedAt <= item.ResolutionDeadline) / resolved.Count;
-            var responseTimes = await range.Where(ticket => ticket.FirstRespondedAt != null)
+            var responseTimes = await range.Where(ticket => ticket.FirstRespondedAt >= ticket.CreatedAt)
                 .Select(ticket => new { ticket.CreatedAt, ticket.FirstRespondedAt }).ToListAsync(ct);
             var averageFirstResponseMinutes = responseTimes.Count == 0 ? (double?)null
                 : responseTimes.Average(item => (item.FirstRespondedAt!.Value - item.CreatedAt).TotalMinutes);
@@ -49,7 +49,11 @@ public static class AnalyticsEndpoints
                 to = end,
                 totalTickets = total,
                 byStatus,
-                dailyVolume = daily.Select(item => new { date = DateOnly.FromDateTime(item.date), item.count }),
+                dailyVolume = Enumerable.Range(0, end.DayNumber - start.DayNumber + 1).Select(i => new
+                {
+                    date = start.AddDays(i),
+                    count = daily.FirstOrDefault(d => DateOnly.FromDateTime(d.date) == start.AddDays(i))?.count ?? 0
+                }),
                 slaHitRate,
                 resolvedWithSlaCount = resolved.Count,
                 averageFirstResponseMinutes,

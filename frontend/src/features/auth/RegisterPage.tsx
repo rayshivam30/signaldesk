@@ -18,11 +18,11 @@ export function RegisterPage() {
     email: '',
     password: '',
   })
-  const [error, setError]     = useState('')
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   function handleChange(field: keyof typeof form, value: string) {
-    setForm(prev => {
+    setForm((prev) => {
       const updated = { ...prev, [field]: value }
       // Auto-generate slug from org name
       if (field === 'organizationName') {
@@ -54,44 +54,69 @@ export function RegisterPage() {
 
   return (
     <AuthShell>
-      <form onSubmit={handleSubmit} className="form-stack">
+      <form onSubmit={handleSubmit} className="auth-form">
         <div className="auth-logo">
-          <div className="auth-logo-icon">📡</div>
           <h1 className="auth-title gradient-text">Create your organization</h1>
-          <p className="auth-subtitle">
-            Set up SignalDesk for your team
-          </p>
+          <p className="auth-subtitle">Set up SignalDesk for your team</p>
         </div>
 
-        {error && (
-          <div className="auth-error">{error}</div>
-        )}
+        {error && <div role="alert" className="auth-error">{error}</div>}
 
-        <Input id="reg-org-name" label="Organization Name" value={form.organizationName}
+        <Input
+          id="reg-org-name"
+          label="Organization Name"
+          value={form.organizationName}
           onChange={(e) => handleChange('organizationName', e.target.value)}
-          placeholder="Acme Corp" required />
+          autoComplete="organization"
+          placeholder="Acme Corp"
+          required
+        />
 
-        <Input id="reg-org-slug" label="Organization Slug"
+        <Input
+          id="reg-org-slug"
+          label="Organization Slug"
           value={form.organizationSlug}
           onChange={(e) => handleChange('organizationSlug', e.target.value)}
           placeholder="acme-corp"
-          hint="Used to identify your workspace (lowercase, hyphens only)"
-          required />
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+        />
 
         <div className="auth-two-col">
-          <Input id="reg-full-name" label="Your Name" value={form.fullName}
+          <Input
+            id="reg-full-name"
+            label="Your Name"
+            value={form.fullName}
             onChange={(e) => handleChange('fullName', e.target.value)}
-            placeholder="Jane Smith" required />
-          <Input id="reg-email" label="Email" type="email" value={form.email}
+            autoComplete="name"
+            placeholder="Jane Smith"
+            required
+          />
+          <Input
+            id="reg-email"
+            label="Email"
+            type="email"
+            value={form.email}
             onChange={(e) => handleChange('email', e.target.value)}
-            placeholder="jane@acme.com" required />
+            autoComplete="email"
+            placeholder="jane@acme.com"
+            required
+          />
         </div>
 
-        <Input id="reg-password" label="Password" type="password" value={form.password}
+        <Input
+          id="reg-password"
+          label="Password"
+          type="password"
+          value={form.password}
           onChange={(e) => handleChange('password', e.target.value)}
-          placeholder="Min 12 characters"
-          hint="Between 12 and 128 characters"
-          required />
+          placeholder="12 to 128 characters"
+          autoComplete="new-password"
+          minLength={12}
+          maxLength={128}
+          required
+        />
 
         <Button id="reg-submit" type="submit" loading={loading} size="lg" className="w-full">
           Create Organization
@@ -99,7 +124,9 @@ export function RegisterPage() {
 
         <p className="auth-footer-text">
           Already have an account?{' '}
-          <Link to="/login" className="auth-link">Sign in</Link>
+          <Link to="/login" className="auth-link">
+            Sign in
+          </Link>
         </p>
       </form>
     </AuthShell>

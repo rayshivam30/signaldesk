@@ -17,7 +17,22 @@ public static class TicketEndpoints
     {
         var group = app.MapGroup("/api/v1/tickets")
             .WithTags("Tickets")
-            .RequireAuthorization("SupportStaff");
+            .RequireAuthorization("SupportStaff")
+            .AddEndpointFilter(async (invocation, next) =>
+            {
+                var context = invocation.HttpContext;
+                if (!HttpMethods.IsGet(context.Request.Method) && context.Request.Headers.TryGetValue("If-Match", out var header)
+                    && Guid.TryParse(context.Request.RouteValues["id"]?.ToString(), out var id))
+                {
+                    if (!uint.TryParse(header.ToString().Trim('"'), out var expected)) return Results.BadRequest();
+                    // Keep this row tracked for the command, so EF also checks changes during the request.
+                    var db = context.RequestServices.GetRequiredService<IApplicationDbContext>();
+                    var row = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id, context.RequestAborted);
+                    if (row == null) return Results.NotFound();
+                    if (row.Version != expected) return Results.Conflict(new { detail = "Ticket changed. Reload before saving." });
+                }
+                return await next(invocation);
+            });
 
         // GET /api/v1/tickets
         group.MapGet("/", async (
@@ -26,6 +41,8 @@ public static class TicketEndpoints
             [FromQuery] TicketStatus? status,
             [FromQuery] TicketPriority? priority,
             [FromQuery] Guid? assignedAgentId,
+            [FromQuery] string? view, [FromQuery] Guid? teamId,
+            [FromQuery] DateTimeOffset? since, [FromQuery] string? search,
             IMediator mediator,
             CancellationToken ct) =>
         {
@@ -35,7 +52,7 @@ public static class TicketEndpoints
                     pageSize <= 0 ? 20 : pageSize,
                     status,
                     priority,
-                    assignedAgentId),
+                    assignedAgentId, view, teamId, since, search),
                 ct);
 
             return Results.Ok(result);

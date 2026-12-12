@@ -141,6 +141,5 @@ public class CreateTicketCommandHandler : IRequestHandler<CreateTicketCommand, T
             ticket.FirstRespondedAt,
             ticket.ResolvedAt,
             ticket.CreatedAt,
-            ticket.UpdatedAt
-        );
+            ticket.UpdatedAt) { Version = ticket.Version, ResolutionSlaPausedAt = ticket.ResolutionSlaPausedAt };
 }

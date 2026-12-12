@@ -26,8 +26,9 @@ The current agent console includes:
   unrestricted customer self-registration is not available.
 - Inbound email needs a provider webhook adapter for the documented signed
   payload. Outbound email needs SMTP configuration.
-- Uploads validate size, type, and file signature. Malware scanning is not
-  included.
+- Uploads validate size, type and file signature. Outside Development, configure
+  a private ClamAV daemon using CLAMAV_HOST and CLAMAV_PORT before uploading.
+  Development skips the daemon only when no scanner is configured.
 - Analytics are live tenant-scoped aggregates, not a historical warehouse.
 - Performance targets need to be measured with the authenticated load probe and
   dedicated seeded data; unit tests alone do not establish them.
@@ -116,6 +117,14 @@ otherwise xUnit skips them.
 For local load and recovery exercises, see the [free-first deployment and
 recovery guide](docs/deployment.md). It includes a bounded k6 read test and
 PostgreSQL dump/restore scripts.
+
+### Workspace and pilot checks
+
+The [pilot checklist](docs/pilot-checks.md) covers session isolation, agent and
+customer flows, file storage, reporting, and the local verification results.
+To include invitation and reply delivery in the live Playwright suite, set
+`SIGNALDESK_TEST_MAILPIT` to the isolated Mailpit URL (normally
+`http://127.0.0.1:8025`) and run the suite against a fresh development stack.
 
 ## Repository map
 

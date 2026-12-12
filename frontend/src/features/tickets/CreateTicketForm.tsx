@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { CustomerPicker } from '@/components/ui/CustomerPicker'
 import { ticketsApi } from '@/api/tickets'
-import { customersApi } from '@/api/customers'
 import type { TicketPriority } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Input, TextArea, Select } from '@/components/ui/Input'
@@ -20,27 +19,22 @@ const PRIORITY_OPTIONS = [
 
 export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
   const [customerId, setCustomerId] = useState('')
-  const [subject, setSubject]       = useState('')
+  const [subject, setSubject] = useState('')
   const [description, setDescription] = useState('')
-  const [priority, setPriority]     = useState<TicketPriority>('Medium')
-  const [error, setError]           = useState('')
-  const [loading, setLoading]       = useState(false)
+  const [priority, setPriority] = useState<TicketPriority>('Medium')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const idempotencyKey = useRef(crypto.randomUUID())
-  const rotateRequestKey = () => { idempotencyKey.current = crypto.randomUUID() }
-
-  const { data: customersData } = useQuery({
-    queryKey: ['customers-dropdown'],
-    queryFn: () => customersApi.list({ pageSize: 100 }),
-  })
-
-  const customerOptions = (customersData?.data?.data ?? []).map(c => ({
-    value: c.id,
-    label: `${c.name} (${c.email})`,
-  }))
+  const rotateRequestKey = () => {
+    idempotencyKey.current = crypto.randomUUID()
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!customerId) { setError('Please select a customer.'); return }
+    if (!customerId) {
+      setError('Please select a customer.')
+      return
+    }
     setError('')
     setLoading(true)
     try {
@@ -55,30 +49,52 @@ export function CreateTicketForm({ onSuccess }: CreateTicketFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="form-stack-relaxed">
-      {error && (
-        <div className="form-error">{error}</div>
-      )}
+      {error && <div className="form-error">{error}</div>}
 
-      <Select
-        label="Customer"
+      <CustomerPicker
         value={customerId}
-        onChange={(value) => { setCustomerId(value); rotateRequestKey() }}
-        options={customerOptions}
-        placeholder="Select a customer…"
+        onChange={(value) => {
+          setCustomerId(value)
+          rotateRequestKey()
+        }}
       />
 
-      <Input id="ticket-subject" label="Subject" value={subject}
-        onChange={(e) => { setSubject(e.target.value); rotateRequestKey() }}
+      <Input
+        id="ticket-subject"
+        label="Subject"
+        value={subject}
+        onChange={(e) => {
+          setSubject(e.target.value)
+          rotateRequestKey()
+        }}
+        maxLength={300}
         placeholder="Brief description of the issue"
-        required />
+        required
+      />
 
-      <TextArea id="ticket-description" label="Description" value={description}
-        onChange={(e) => { setDescription(e.target.value); rotateRequestKey() }}
+      <TextArea
+        id="ticket-description"
+        label="Description"
+        value={description}
+        onChange={(e) => {
+          setDescription(e.target.value)
+          rotateRequestKey()
+        }}
         placeholder="Provide full details…"
-        rows={5} />
+        rows={5}
+        required
+        maxLength={50000}
+      />
 
-      <Select label="Priority" value={priority} onChange={(v) => { setPriority(v as TicketPriority); rotateRequestKey() }}
-        options={PRIORITY_OPTIONS} />
+      <Select
+        label="Priority"
+        value={priority}
+        onChange={(v) => {
+          setPriority(v as TicketPriority)
+          rotateRequestKey()
+        }}
+        options={PRIORITY_OPTIONS}
+      />
 
       <Button id="ticket-submit" type="submit" loading={loading} className="w-full">
         Create Ticket

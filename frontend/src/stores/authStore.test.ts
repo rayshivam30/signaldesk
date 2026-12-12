@@ -3,8 +3,12 @@ import { useAuthStore } from './authStore'
 import type { UserSummary } from '@/types'
 
 const user: UserSummary = {
-  id: 'user-1', organizationId: 'org-1', email: 'agent@example.test',
-  fullName: 'Test Agent', role: 'SupportAgent', status: 'Active',
+  id: 'user-1',
+  organizationId: 'org-1',
+  email: 'agent@example.test',
+  fullName: 'Test Agent',
+  role: 'SupportAgent',
+  status: 'Active',
 }
 
 describe('auth store', () => {
@@ -22,7 +26,9 @@ describe('auth store', () => {
 
   it('clears the session from state and storage on logout', () => {
     useAuthStore.getState().setAuth(user)
+    sessionStorage.setItem('sd:draft:org-1:user-1:ticket-1', 'private')
     useAuthStore.getState().clearAuth()
+    expect(sessionStorage.getItem('sd:draft:org-1:user-1:ticket-1')).toBeNull()
     expect(useAuthStore.getState()).toMatchObject({ user: null, expiresAt: null, isAuthenticated: false })
     expect(localStorage.getItem('sd_token')).toBeNull()
   })

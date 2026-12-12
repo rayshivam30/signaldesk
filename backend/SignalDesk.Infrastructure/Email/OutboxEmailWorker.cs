@@ -68,7 +68,7 @@ public sealed class OutboxEmailWorker : BackgroundService
             {
                 var (recipient, subject, body) = message.EventType switch
                 {
-                    "TicketReplyEmailRequested" => BuildTicketReplyEmail(message.PayloadJson),
+                    "TicketReplyEmailRequested" => BuildTicketReplyEmail(message.PayloadJson, scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SmtpEmailOptions>>().Value.PublicWebUrl),
                     "AccountEmailRequested" => BuildAccountEmail(message.PayloadJson, protection),
                     _ => (null, null, null)
                 };
@@ -121,14 +121,14 @@ public sealed class OutboxEmailWorker : BackgroundService
         string RecipientEmail,
         string Body);
 
-    private static (string? Recipient, string? Subject, string? Body) BuildTicketReplyEmail(string payloadJson)
+    internal static (string? Recipient, string? Subject, string? Body) BuildTicketReplyEmail(string payloadJson, string publicUrl)
     {
-        var payload = JsonSerializer.Deserialize<TicketReplyEmailPayload>(payloadJson);
+        var payload = JsonSerializer.Deserialize<TicketReplyEmailPayload>(payloadJson, JsonSerializerOptions.Web);
         return payload is null
             ? (null, null, null)
             : (payload.RecipientEmail,
                 $"New reply on SignalDesk ticket #{payload.TicketNumber}",
-                $"There is a new reply on '{payload.Subject}':\n\n{payload.Body}\n\nSign in to your customer portal to respond.");
+                $"There is a new reply on '{payload.Subject}':\n\n{payload.Body}\n\nView or reply in your customer portal: {publicUrl.TrimEnd('/')}/portal?ticket={payload.TicketId}");
     }
 
     private sealed record AccountEmailPayload(string RecipientEmail, string Subject, string Body);

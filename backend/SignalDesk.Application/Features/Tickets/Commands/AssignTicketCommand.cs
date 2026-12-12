@@ -61,7 +61,7 @@ public class AssignTicketCommandHandler : IRequestHandler<AssignTicketCommand, T
         if (request.AgentId.HasValue)
         {
             var agentExists = await _db.Users
-                .AnyAsync(u => u.Id == request.AgentId.Value, cancellationToken);
+                .AnyAsync(u => u.Id == request.AgentId.Value && u.Status == "Active" && u.Role != UserRole.Customer, cancellationToken);
             if (!agentExists)
                 throw new NotFoundException(nameof(User), request.AgentId.Value);
         }
@@ -78,7 +78,7 @@ public class AssignTicketCommandHandler : IRequestHandler<AssignTicketCommand, T
         var previousStatus = ticket.Status;
         ticket.AssignedAgentId = request.AgentId ?? ticket.AssignedAgentId;
         ticket.AssignedTeamId = request.TeamId ?? ticket.AssignedTeamId;
-        ticket.Status = TicketStatus.Assigned;
+        if (previousStatus == TicketStatus.Open) ticket.Status = TicketStatus.Assigned;
 
         _db.TicketEvents.Add(new TicketEvent
         {
@@ -99,7 +99,6 @@ public class AssignTicketCommandHandler : IRequestHandler<AssignTicketCommand, T
             ticket.Status, ticket.Priority,
             ticket.FirstResponseDeadline, ticket.ResolutionDeadline,
             ticket.FirstRespondedAt, ticket.ResolvedAt,
-            ticket.CreatedAt, ticket.UpdatedAt
-        );
+            ticket.CreatedAt, ticket.UpdatedAt) { Version = ticket.Version, ResolutionSlaPausedAt = ticket.ResolutionSlaPausedAt };
     }
 }

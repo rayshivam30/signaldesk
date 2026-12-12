@@ -38,10 +38,11 @@ stateDiagram-v2
     InProgress --> Escalated: Manager or SLA triggers escalation
     Escalated --> InProgress: Escalation accepted / resolved by specialist
     
+    WaitingForCustomer --> Resolved: Agent confirms resolution
     InProgress --> Resolved: Agent resolves issue (Resolution note added)
     Escalated --> Resolved: Specialist resolves issue
     
-    Resolved --> InProgress: Customer rejects resolution / reopens within window
+    Resolved --> InProgress: Customer replies or staff reopen within window
     Resolved --> Closed: Automated close timer expires (e.g., 48 hours) or Admin closes
     
     Closed --> [*]
@@ -59,7 +60,7 @@ stateDiagram-v2
 | `InProgress` | `ReplyToCustomer` | `WaitingForCustomer` | Message body non-empty, marked customer-visible. | Emit `TicketMessageAdded`, emit `TicketStatusChanged`, pause SLA response clock. |
 | `WaitingForCustomer`| `CustomerReply` | `InProgress` | Message from customer requester. | Emit `TicketMessageAdded`, emit `TicketStatusChanged`, resume/reset SLA clock. |
 | `InProgress` | `Escalate` | `Escalated` | Must provide escalation reason. | Emit `TicketStatusChanged`, emit `TicketEscalated`, notify Support Manager. |
-| `InProgress` / `Escalated` | `ResolveTicket` | `Resolved` | Must provide resolution summary and category. | Emit `TicketStatusChanged`, stop resolution SLA clock, start auto-close timer. |
+| `InProgress` / `Escalated` / `WaitingForCustomer` | `ResolveTicket` | `Resolved` | Must provide resolution summary and category. | Emit `TicketStatusChanged`, stop resolution SLA clock, start auto-close timer. |
 | `Resolved` | `ReopenTicket` | `InProgress` | Reopening allowed within configured window (e.g., 48h). | Emit `TicketStatusChanged`, restart SLA evaluation. |
 | `Resolved` | `AutoCloseTimer` / `CloseTicket` | `Closed` | Ticket in `Resolved` state > 48h without customer objection. | Emit `TicketStatusChanged` (`Closed`). Immutability lock applied to content. |
 

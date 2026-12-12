@@ -15,16 +15,18 @@ public static class CustomerPortalEndpoints
             .WithTags("Customer portal")
             .RequireAuthorization("CustomerPortal");
 
-        group.MapGet("/", async (HttpContext context, IApplicationDbContext db, CancellationToken ct) =>
+        group.MapGet("/", async (int? page, HttpContext context, IApplicationDbContext db, CancellationToken ct) =>
         {
             var customerId = await CustomerId(context, db, ct);
             if (customerId is null) return Results.Forbid();
-            var tickets = await db.Tickets.AsNoTracking()
+            var query = db.Tickets.AsNoTracking()
                 .Where(ticket => ticket.CustomerId == customerId)
-                .OrderByDescending(ticket => ticket.CreatedAt)
+                .OrderByDescending(ticket => ticket.CreatedAt).ThenByDescending(ticket => ticket.Id);
+            var tickets = await query.Skip((Math.Clamp(page ?? 1, 1, 1000000) - 1) * 20).Take(21)
                 .Select(ticket => new { ticket.Id, ticket.TicketNumber, ticket.Subject, ticket.Status, ticket.Priority, ticket.CreatedAt, ticket.UpdatedAt })
                 .ToListAsync(ct);
-            return Results.Ok(tickets);
+            context.Response.Headers["X-Has-More"] = (tickets.Count > 20).ToString();
+            return Results.Ok(tickets.Take(20));
         }).WithSummary("List the authenticated customer's tickets");
 
         group.MapGet("/{ticketId:guid}", async (Guid ticketId, HttpContext context, IApplicationDbContext db, CancellationToken ct) =>
@@ -36,7 +38,8 @@ public static class CustomerPortalEndpoints
                 .Select(candidate => new
                 {
                     candidate.Id, candidate.TicketNumber, candidate.Subject, candidate.Description,
-                    candidate.Status, candidate.Priority, candidate.CreatedAt, candidate.UpdatedAt,
+                    candidate.Status, candidate.ResolvedAt, candidate.Priority, candidate.CreatedAt, candidate.UpdatedAt,
+                    Rating = candidate.Events.Where(e => e.EventType == "CustomerRating").OrderByDescending(e => e.CreatedAt).Select(e => e.PayloadJson).FirstOrDefault(),
                     Messages = candidate.Messages.Where(message => message.IsCustomerVisible)
                         .OrderBy(message => message.CreatedAt)
                         .Select(message => new { message.Id, message.SenderType, message.Body, message.CreatedAt })
@@ -67,9 +70,28 @@ public static class CustomerPortalEndpoints
             return Results.Created($"/api/v1/portal/tickets/{ticketId}/messages/{result.Id}",
                 new { result.Id, result.SenderType, result.Body, result.CreatedAt });
         }).WithSummary("Reply to a customer's own ticket");
+
+        group.MapPost("/{ticketId:guid}/rating", async (Guid ticketId, RatingRequest request, HttpContext context, IApplicationDbContext db, CancellationToken ct) =>
+        {
+            var customerId = await CustomerId(context, db, ct);
+            if (customerId is null) return Results.Forbid();
+            var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == ticketId && t.CustomerId == customerId, ct);
+            if (ticket is null) return Results.NotFound();
+            if (request.Score is < 1 or > 5 || ticket.Status is not (TicketStatus.Resolved or TicketStatus.Closed)) return Results.BadRequest();
+            if (await db.TicketEvents.AnyAsync(e => e.TicketId == ticket.Id && e.EventType == "CustomerRating", ct)) return Results.Conflict();
+            db.TicketEvents.Add(new SignalDesk.Domain.Entities.TicketEvent
+            {
+                TicketId = ticket.Id, OrganizationId = ticket.OrganizationId, EventType = "CustomerRating",
+                IdempotencyKey = "rating", PayloadJson = request.Score.ToString()
+            });
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
     }
 
-    private static async Task<Guid?> CustomerId(HttpContext context, IApplicationDbContext db, CancellationToken ct)
+    public record RatingRequest(int Score);
+
+    internal static async Task<Guid?> CustomerId(HttpContext context, IApplicationDbContext db, CancellationToken ct)
     {
         var userValue = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(userValue, out var userId)) return null;

@@ -15,7 +15,7 @@ namespace SignalDesk.Application.Features.Tickets.Commands;
 /// <summary>
 /// Reopen a Resolved ticket back to InProgress.
 /// The lifecycle spec allows reopening within a configured window (e.g. 48 hours).
-/// This command enforces a 48-hour window from ResolvedAt.
+/// Uses the same configured deadline as automatic closure.
 /// </summary>
 public record ReopenTicketCommand(Guid TicketId, string Reason) : IRequest<TicketDto>;
 
@@ -38,15 +38,16 @@ public class ReopenTicketCommandValidator : AbstractValidator<ReopenTicketComman
 // ---------------------
 public class ReopenTicketCommandHandler : IRequestHandler<ReopenTicketCommand, TicketDto>
 {
-    private static readonly TimeSpan ReopenWindow = TimeSpan.FromHours(48);
+    private readonly ReopenPolicy _policy;
 
     private readonly IApplicationDbContext _db;
     private readonly ISlaPolicyService _slaPolicy;
 
-    public ReopenTicketCommandHandler(IApplicationDbContext db, ISlaPolicyService slaPolicy)
+    public ReopenTicketCommandHandler(IApplicationDbContext db, ISlaPolicyService slaPolicy, ReopenPolicy? policy = null)
     {
         _db = db;
         _slaPolicy = slaPolicy;
+        _policy = policy ?? new();
     }
 
     public async Task<TicketDto> Handle(ReopenTicketCommand request, CancellationToken cancellationToken)
@@ -60,36 +61,7 @@ public class ReopenTicketCommandHandler : IRequestHandler<ReopenTicketCommand, T
         if (ticket is null)
             throw new NotFoundException(nameof(Ticket), request.TicketId);
 
-        if (ticket.Status is not TicketStatus.Resolved)
-            throw new ConflictException(
-                $"Only Resolved tickets can be reopened. Current status: '{ticket.Status}'.");
-
-        // Guard: reopening window
-        if (ticket.ResolvedAt.HasValue &&
-            DateTimeOffset.UtcNow - ticket.ResolvedAt.Value > ReopenWindow)
-        {
-            throw new ConflictException(
-                "The 48-hour reopen window has passed. Use a new ticket to continue this issue.");
-        }
-
-        ticket.Status = TicketStatus.InProgress;
-        ticket.ResolvedAt = null;
-        ticket.ResolutionSlaPausedAt = null;
-        ticket.ResolutionSlaPausedSeconds = 0;
-        if (ticket.Customer is not null)
-        {
-            var deadlines = await _slaPolicy.GetDeadlinesAsync(ticket.OrganizationId, ticket.Priority,
-                ticket.Customer.Tier, DateTimeOffset.UtcNow, cancellationToken);
-            ticket.ResolutionDeadline = deadlines.ResolutionDeadline;
-        }
-
-        _db.TicketEvents.Add(new TicketEvent
-        {
-            TicketId = ticket.Id,
-            OrganizationId = ticket.OrganizationId,
-            EventType = "TicketReopened",
-            PayloadJson = $"{{\"from\":\"Resolved\",\"to\":\"InProgress\",\"reason\":{System.Text.Json.JsonSerializer.Serialize(request.Reason)}}}"
-        });
+        await TicketLifecycle.ReopenAsync(ticket, _db, _slaPolicy, _policy, request.Reason, cancellationToken);
 
         _db.TicketEvents.Add(new TicketEvent
         {
@@ -110,6 +82,6 @@ public class ReopenTicketCommandHandler : IRequestHandler<ReopenTicketCommand, T
             ticket.Status, ticket.Priority,
             ticket.FirstResponseDeadline, ticket.ResolutionDeadline,
             ticket.FirstRespondedAt, ticket.ResolvedAt,
-            ticket.CreatedAt, ticket.UpdatedAt);
+            ticket.CreatedAt, ticket.UpdatedAt) { Version = ticket.Version, ResolutionSlaPausedAt = ticket.ResolutionSlaPausedAt };
     }
 }

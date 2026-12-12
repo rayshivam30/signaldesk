@@ -48,9 +48,14 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
 {
     private readonly IApplicationDbContext _db;
 
-    public AddTicketMessageCommandHandler(IApplicationDbContext db)
+    private readonly ISlaPolicyService? _sla;
+    private readonly ReopenPolicy _policy;
+
+    public AddTicketMessageCommandHandler(IApplicationDbContext db, ISlaPolicyService? sla = null, ReopenPolicy? policy = null)
     {
         _db = db;
+        _sla = sla;
+        _policy = policy ?? new();
     }
 
     public async Task<TicketMessageDto> Handle(AddTicketMessageCommand request, CancellationToken cancellationToken)
@@ -69,7 +74,7 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
             }
         }
 
-        var ticket = await _db.Tickets
+        var ticket = await _db.Tickets.Include(t => t.Customer)
             .FirstOrDefaultAsync(t => t.Id == request.TicketId, cancellationToken);
 
         if (ticket is null)
@@ -78,6 +83,14 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
         if (ticket.Status == TicketStatus.Closed)
             throw new ConflictException("Cannot add a message to a closed ticket.");
 
+        var previousStatus = ticket.Status;
+        if (previousStatus == TicketStatus.Resolved)
+        {
+            if (request.MessageType != MessageType.CustomerMessage || _sla is null)
+                throw new ConflictException("Reopen this ticket before adding a message.");
+            await TicketLifecycle.ReopenAsync(ticket, _db, _sla, _policy, "Customer replied", cancellationToken);
+        }
+        ticket.UpdatedAt = DateTimeOffset.UtcNow;
         var message = new TicketMessage
         {
             TicketId = ticket.Id,
@@ -94,7 +107,6 @@ public class AddTicketMessageCommandHandler : IRequestHandler<AddTicketMessageCo
         _db.TicketMessages.Add(message);
 
         // Drive ticket state transitions based on message type
-        var previousStatus = ticket.Status;
         var now = DateTimeOffset.UtcNow;
         if (request.MessageType == MessageType.AgentReply && request.IsCustomerVisible)
         {

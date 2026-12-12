@@ -17,16 +17,16 @@ public static class CustomerEndpoints
 
         // GET /api/v1/customers
         group.MapGet("/", async (
-            [FromQuery] int page,
-            [FromQuery] int pageSize,
+            [FromQuery] int? page,
+            [FromQuery] int? pageSize,
             [FromQuery] string? email,
             IMediator mediator,
             CancellationToken ct) =>
         {
             var result = await mediator.Send(
                 new GetCustomersQuery(
-                    page <= 0 ? 1 : page,
-                    pageSize <= 0 ? 20 : pageSize,
+                    page ?? 1,
+                    pageSize is > 0 ? pageSize.Value : 20,
                     email),
                 ct);
             return Results.Ok(result);

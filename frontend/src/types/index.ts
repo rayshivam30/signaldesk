@@ -42,6 +42,8 @@ export interface MeResponse {
 // ── Ticket ────────────────────────────────────────────────────────────────────
 
 export interface TicketDto {
+  version?: number
+  resolutionSlaPausedAt?: string | null
   id: string
   ticketNumber: number
   organizationId: string

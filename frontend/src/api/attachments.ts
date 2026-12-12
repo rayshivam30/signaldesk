@@ -13,7 +13,9 @@ export const attachmentsApi = {
   upload: (ticketId: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
-    return apiClient.post<TicketAttachment>(`/tickets/${ticketId}/attachments`, form)
+    return apiClient.post<TicketAttachment>(`/tickets/${ticketId}/attachments`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
   },
   download: (ticketId: string, attachmentId: string) =>
     apiClient.get<Blob>(`/tickets/${ticketId}/attachments/${attachmentId}`, { responseType: 'blob' }),

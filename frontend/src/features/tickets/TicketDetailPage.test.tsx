@@ -8,14 +8,14 @@ import { TicketDetailPage } from './TicketDetailPage'
 // ── API mocks ────────────────────────────────────────────────────────────────
 vi.mock('@/api/tickets', () => ({
   ticketsApi: {
-    getById:     vi.fn(),
+    getById: vi.fn(),
     getMessages: vi.fn(),
-    addMessage:  vi.fn(),
-    start:       vi.fn(),
-    resolve:     vi.fn(),
-    escalate:    vi.fn(),
-    reopen:      vi.fn(),
-    assign:      vi.fn(),
+    addMessage: vi.fn(),
+    start: vi.fn(),
+    resolve: vi.fn(),
+    escalate: vi.fn(),
+    reopen: vi.fn(),
+    assign: vi.fn(),
   },
 }))
 vi.mock('@/api/attachments', () => ({
@@ -34,8 +34,7 @@ vi.mock('@/stores/authStore', () => ({
   })),
 }))
 vi.mock('@/stores/orgStore', () => ({
-  useOrgStore: vi.fn((selector: (s: { timezone: string }) => unknown) =>
-    selector({ timezone: 'UTC' })),
+  useOrgStore: vi.fn((selector: (s: { timezone: string }) => unknown) => selector({ timezone: 'UTC' })),
 }))
 vi.mock('@/hooks/useTicketRealtime', () => ({
   useTicketRealtime: vi.fn(() => ({
@@ -103,7 +102,22 @@ function setupDefaults() {
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 describe('TicketDetailPage', () => {
-  beforeEach(() => { vi.clearAllMocks(); setupDefaults() })
+  beforeEach(() => {
+    sessionStorage.clear()
+    vi.clearAllMocks()
+    setupDefaults()
+  })
+
+  it('keeps drafts separate between public replies and notes', async () => {
+    renderPage()
+    const reply = await screen.findByPlaceholderText(/type your reply/i)
+    await userEvent.type(reply, 'Public text')
+    await userEvent.click(screen.getByRole('button', { name: /internal note/i }))
+    expect(reply).toHaveValue('')
+    await userEvent.type(reply, 'Private text')
+    await userEvent.click(screen.getByRole('button', { name: /reply to customer/i }))
+    expect(reply).toHaveValue('Public text')
+  })
 
   // ── Rendering ─────────────────────────────────────────────────────────────
   it('renders the ticket subject and description', async () => {
@@ -131,10 +145,16 @@ describe('TicketDetailPage', () => {
   it('shows messages from the conversation', async () => {
     vi.mocked(ticketsApi.getMessages).mockResolvedValue({
       data: {
-        data: [{
-          id: 'm1', ticketId: TICKET_ID, messageType: 'AgentReply',
-          senderType: 'Agent', body: 'We are looking into this.', createdAt: '2026-10-04T13:00:00Z',
-        }],
+        data: [
+          {
+            id: 'm1',
+            ticketId: TICKET_ID,
+            messageType: 'AgentReply',
+            senderType: 'Agent',
+            body: 'We are looking into this.',
+            createdAt: '2026-10-04T13:00:00Z',
+          },
+        ],
       },
     } as never)
     renderPage()
@@ -155,11 +175,13 @@ describe('TicketDetailPage', () => {
 
   // ── State transitions ──────────────────────────────────────────────────────
   it('calls ticketsApi.start and refreshes on Start Work click', async () => {
-    vi.mocked(ticketsApi.start).mockResolvedValueOnce({ data: { data: { ...baseTicket, status: 'InProgress' } } } as never)
+    vi.mocked(ticketsApi.start).mockResolvedValueOnce({
+      data: { data: { ...baseTicket, status: 'InProgress' } },
+    } as never)
     renderPage()
     await waitFor(() => expect(screen.getByRole('button', { name: /start work/i })).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /start work/i }))
-    expect(ticketsApi.start).toHaveBeenCalledWith(TICKET_ID)
+    expect(ticketsApi.start).toHaveBeenCalledWith(TICKET_ID, undefined)
   })
 
   it('shows Resolve and Escalate buttons for InProgress ticket (admin)', async () => {
@@ -203,6 +225,7 @@ describe('TicketDetailPage', () => {
     expect(ticketsApi.addMessage).toHaveBeenCalledWith(
       TICKET_ID,
       expect.objectContaining({ body: 'Here is my reply', messageType: 'AgentReply' }),
+      expect.any(String),
     )
   })
 
@@ -223,9 +246,7 @@ describe('TicketDetailPage', () => {
     const textarea = await screen.findByPlaceholderText(/type your reply/i)
     await userEvent.type(textarea, 'test')
     await userEvent.click(screen.getByRole('button', { name: /send reply/i }))
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(/conflict/i),
-    )
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/conflict/i))
   })
 
   it('dismisses conflict banner on Reload ticket click', async () => {
@@ -243,16 +264,20 @@ describe('TicketDetailPage', () => {
   // ── Resolve modal ──────────────────────────────────────────────────────────
   it('opens Resolve modal, submits, and calls ticketsApi.resolve', async () => {
     vi.mocked(ticketsApi.getById).mockResolvedValue(ticketResponse({ status: 'InProgress' }) as never)
-    vi.mocked(ticketsApi.resolve).mockResolvedValueOnce({ data: { data: { ...baseTicket, status: 'Resolved' } } } as never)
+    vi.mocked(ticketsApi.resolve).mockResolvedValueOnce({
+      data: { data: { ...baseTicket, status: 'Resolved' } },
+    } as never)
     renderPage()
     await waitFor(() => expect(screen.getByRole('button', { name: /✓ resolve/i })).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /✓ resolve/i }))
     const modal = screen.getByRole('dialog')
     await userEvent.type(within(modal).getByLabelText(/resolution category/i), 'Bug Fixed')
+    await userEvent.type(within(modal).getByLabelText(/resolution notes/i), 'Passed retest')
     await userEvent.click(within(modal).getByRole('button', { name: /resolve/i }))
     expect(ticketsApi.resolve).toHaveBeenCalledWith(
       TICKET_ID,
       expect.objectContaining({ resolutionCategory: 'Bug Fixed' }),
+      undefined,
     )
   })
 
@@ -268,8 +293,6 @@ describe('TicketDetailPage', () => {
 
   it('shows empty attachment state when no files', async () => {
     renderPage()
-    await waitFor(() =>
-      expect(screen.getByText(/no files attached yet/i)).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.getByText(/no files attached yet/i)).toBeInTheDocument())
   })
 })

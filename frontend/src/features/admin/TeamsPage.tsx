@@ -1,3 +1,4 @@
+import { Tags } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { teamsApi } from '@/api/teams'
@@ -12,7 +13,7 @@ import { formatDate, getApiError } from '@/utils/format'
 import { useAuthStore } from '@/stores/authStore'
 
 export function TeamsPage() {
-  const isAdmin = useAuthStore(state => state.user?.role === 'OrganizationAdmin')
+  const isAdmin = useAuthStore((state) => state.user?.role === 'OrganizationAdmin')
   const qc = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -28,37 +29,51 @@ export function TeamsPage() {
       <div className="page-container">
         <PageHeader
           title="Support Teams"
-          subtitle={`${teams.length} teams in your organization`}
-          action={isAdmin ? (
-            <Button id="create-team-btn" onClick={() => setCreateOpen(true)} icon={<span>＋</span>}>
-              New Team
-            </Button>
-          ) : undefined}
+          subtitle={`${teams.length} ${teams.length === 1 ? 'team' : 'teams'} in your organization`}
+          action={
+            isAdmin ? (
+              <Button id="create-team-btn" onClick={() => setCreateOpen(true)} icon={<span>＋</span>}>
+                New Team
+              </Button>
+            ) : undefined
+          }
         />
 
         {isLoading && <PageSpinner />}
         {isError && <ErrorState onRetry={refetch} />}
 
         {!isLoading && !isError && teams.length === 0 && (
-          <EmptyState icon="🏷️" title="No teams yet"
+          <EmptyState
+            icon="🏷️"
+            title="No teams yet"
             description="Create teams to route tickets to the right people."
-            action={isAdmin ? <Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>Create Team</Button> : undefined}
+            action={
+              isAdmin ? (
+                <Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>
+                  Create Team
+                </Button>
+              ) : undefined
+            }
           />
         )}
 
         {!isLoading && !isError && teams.length > 0 && (
           <div className="cards-grid">
-            {teams.map((team) => <TeamCard key={team.id} team={team} />)}
+            {teams.map((team) => (
+              <TeamCard key={team.id} team={team} />
+            ))}
           </div>
         )}
       </div>
 
       {isAdmin && (
         <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Team">
-          <CreateTeamForm onSuccess={() => {
-            setCreateOpen(false)
-            void qc.invalidateQueries({ queryKey: ['teams'] })
-          }} />
+          <CreateTeamForm
+            onSuccess={() => {
+              setCreateOpen(false)
+              void qc.invalidateQueries({ queryKey: ['teams'] })
+            }}
+          />
         </Modal>
       )}
     </AppLayout>
@@ -69,7 +84,9 @@ function TeamCard({ team }: { team: TeamDto }) {
   return (
     <div className="team-card hover-card">
       <div className="team-card-header">
-        <div className="team-card-icon">🏷️</div>
+        <div className="team-card-icon">
+          <Tags size={17} />
+        </div>
         <div>
           <div className="team-card-name">{team.name}</div>
           <div className="team-card-meta">Created {formatDate(team.createdAt)}</div>
@@ -81,9 +98,9 @@ function TeamCard({ team }: { team: TeamDto }) {
 }
 
 function CreateTeamForm({ onSuccess }: { onSuccess: () => void }) {
-  const [name, setName]               = useState('')
+  const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [error, setError]             = useState('')
+  const [error, setError] = useState('')
 
   const create = useMutation({
     mutationFn: () => teamsApi.create({ name, description }),
@@ -92,13 +109,36 @@ function CreateTeamForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="form-stack">
-      {error && <p role="alert" className="form-error">{error}</p>}
-      <Input id="team-name" label="Team Name" value={name} onChange={e => setName(e.target.value)}
-        placeholder="e.g. Billing Support" required />
-      <Input id="team-desc" label="Description" value={description} onChange={e => setDescription(e.target.value)}
-        placeholder="What does this team handle?" />
-      <Button id="team-submit" type="submit" loading={create.isPending} className="w-full">Create Team</Button>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        create.mutate()
+      }}
+      className="form-stack"
+    >
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      <Input
+        id="team-name"
+        label="Team Name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="e.g. Billing Support"
+        required
+      />
+      <Input
+        id="team-desc"
+        label="Description"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="What does this team handle?"
+      />
+      <Button id="team-submit" type="submit" loading={create.isPending} className="w-full">
+        Create Team
+      </Button>
     </form>
   )
 }

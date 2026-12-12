@@ -37,7 +37,7 @@ https://api.signaldesk.internal/api/v1/{resource}
     "status": "Open",
     "priority": "High",
     "createdAt": "2026-09-29T10:30:00Z",
-    "version": "AAAAAAAAB9Q="
+    "version": 2041
   }
 }
 ```
@@ -89,6 +89,13 @@ All `4xx` and `5xx` error responses adhere strictly to the RFC 7807 standard:
 ```
 
 ### Optimistic Concurrency Conflict (`409 Conflict`)
+
+The agent app sends the numeric ticket version read when opening an action as
+a quoted HTTP header, for example `If-Match: "2041"`. Use it on assignment,
+start, escalation, resolution and reopening. A stale value returns 409, and
+a malformed value returns 400. Reload before retrying. Clients that omit the
+header retain the existing EF concurrency check for overlapping saves only.
+
 ```json
 {
   "type": "https://signaldesk.io/errors/concurrency-conflict",
@@ -127,10 +134,9 @@ Idempotency-Key: e116a4e3-30c1-4bcf-a548-d3db6ff91873
 Content-Type: application/json
 ```
 
-* **Behavior**:
-  1. Scope the key by verified tenant and operation: `idempotency:{tenant_id}:{operation}:{key}`. Store a hash of the normalized request with it.
-  2. Atomically reserve a new key (Redis `SET NX` with a 60-second lease). The same key with a different request hash returns `409 Conflict`.
-  3. A completed key returns the saved HTTP status and response body without re-executing the operation. Keep completed responses for 24 hours.
-  4. A concurrent request while the reservation is in progress receives `409 Conflict` with a retry-after hint. Expired reservations may be retried; operations must still use database constraints and transactional outbox protection for durable correctness.
-
-Redis is an optimization for replay detection, not the source of truth. If Redis is unavailable, requests that supply an idempotency key fail with `503 Service Unavailable` and a retry hint; requests without a key follow the ordinary endpoint behavior. The API must not claim durable exactly-once execution: clients can retry after the 24-hour retention window, so business-level uniqueness constraints remain necessary where duplicate creation would be harmful.
+The database stores the request hash alongside each ticket or message.
+The ticket key is scoped to the organization and the message key to the
+ticket. On a sequential retry with the same content, the handler returns the
+existing entity. Reusing a key with different content returns 409. Reuse the
+same key for retries of a pending submission. Generate a new one when editing
+the submission. The outbox still delivers at least once.

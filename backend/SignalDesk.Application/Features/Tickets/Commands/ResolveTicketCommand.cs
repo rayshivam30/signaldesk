@@ -54,19 +54,20 @@ public class ResolveTicketCommandHandler : IRequestHandler<ResolveTicketCommand,
         if (ticket is null)
             throw new NotFoundException(nameof(Ticket), request.TicketId);
 
-        if (ticket.Status is TicketStatus.Resolved or TicketStatus.Closed)
-            throw new ConflictException($"Ticket is already in '{ticket.Status}' status.");
+        if (ticket.Status is not (TicketStatus.InProgress or TicketStatus.Escalated or TicketStatus.WaitingForCustomer))
+            throw new ConflictException($"Cannot resolve a ticket in '{ticket.Status}' status.");
 
         var previousStatus = ticket.Status;
         ticket.Status = TicketStatus.Resolved;
         ticket.ResolvedAt = DateTimeOffset.UtcNow;
+        ticket.ResolutionSlaPausedAt = null;
 
         _db.TicketEvents.Add(new TicketEvent
         {
             TicketId = ticket.Id,
             OrganizationId = ticket.OrganizationId,
             EventType = "TicketResolved",
-            PayloadJson = $"{{\"from\":\"{previousStatus}\",\"category\":\"{request.ResolutionCategory}\",\"notes\":\"{request.ResolutionNotes}\"}}"
+            PayloadJson = System.Text.Json.JsonSerializer.Serialize(new { from = previousStatus.ToString(), category = request.ResolutionCategory, notes = request.ResolutionNotes })
         });
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -80,7 +81,6 @@ public class ResolveTicketCommandHandler : IRequestHandler<ResolveTicketCommand,
             ticket.Status, ticket.Priority,
             ticket.FirstResponseDeadline, ticket.ResolutionDeadline,
             ticket.FirstRespondedAt, ticket.ResolvedAt,
-            ticket.CreatedAt, ticket.UpdatedAt
-        );
+            ticket.CreatedAt, ticket.UpdatedAt) { Version = ticket.Version, ResolutionSlaPausedAt = ticket.ResolutionSlaPausedAt };
     }
 }

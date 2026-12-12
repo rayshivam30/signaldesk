@@ -91,6 +91,11 @@ services:
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-signaldesk-api}
       Authentication__Jwt__SigningKey: ${JWT_SIGNING_KEY}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:5173}
+      Cors__AllowedOrigins__1: ${CORS_SECONDARY_ORIGIN:-http://127.0.0.1:5173}
+      AI__ApiKey: ${AI_API_KEY:-}
+      AI__BaseUrl: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI__Model: ${AI_MODEL:-gpt-4o-mini}
+      AI__BlendedUsdPerMillionTokens: ${AI_USD_PER_MILLION_TOKENS:-}
       SIGNALDESK_SEED_DEMO: ${SIGNALDESK_SEED_DEMO:-false}
       Email__Smtp__Host: ${SMTP_HOST:-mailpit}
       Email__Smtp__Port: ${SMTP_PORT:-1025}
@@ -101,6 +106,9 @@ services:
       Email__Smtp__FromName: ${SMTP_FROM_NAME:-SignalDesk}
       Email__Smtp__PublicWebUrl: ${PUBLIC_WEB_URL:-http://localhost:5173}
       Email__Inbound__SharedSecret: ${INBOUND_EMAIL_SHARED_SECRET:-}
+      Attachments__ScannerHost: ${CLAMAV_HOST:-}
+      Attachments__ScannerPort: ${CLAMAV_PORT:-3310}
+      Attachments__RootPath: /app/data/attachments
       DataProtection__Path: /app/data/protection-keys
     ports:
       - "127.0.0.1:5141:8080"

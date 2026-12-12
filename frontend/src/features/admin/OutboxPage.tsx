@@ -39,16 +39,18 @@ export function OutboxPage() {
 
   return (
     <AppLayout>
-      <div className="admin-container">
+      <div className="page-container">
         <PageHeader
           title="Outbox Operations"
-          subtitle="Inspect and replay failed transactional outbox messages without leaking secrets."
+          subtitle="Review failed deliveries before retrying them."
           action={
             <Button
               variant="secondary"
               size="sm"
               loading={query.isFetching}
-              onClick={() => { void query.refetch() }}
+              onClick={() => {
+                void query.refetch()
+              }}
             >
               Refresh
             </Button>
@@ -59,7 +61,9 @@ export function OutboxPage() {
         {query.isError && (
           <ErrorState
             message="Unable to load failed outbox messages."
-            onRetry={() => { void query.refetch() }}
+            onRetry={() => {
+              void query.refetch()
+            }}
           />
         )}
 
@@ -90,7 +94,9 @@ export function OutboxPage() {
                     <td>
                       <span className="code-badge">{msg.eventType}</span>
                     </td>
-                    <td>{msg.aggregateType} ({msg.aggregateId.slice(0, 8)}…)</td>
+                    <td>
+                      {msg.aggregateType} ({msg.aggregateId.slice(0, 8)}…)
+                    </td>
                     <td className="monospace-text">{msg.correlationId}</td>
                     <td>
                       <span className="badge-danger">{msg.retryCount} retries</span>
@@ -116,31 +122,35 @@ export function OutboxPage() {
         )}
 
         {selected && (
-          <Modal
-            open={true}
-            onClose={() => setSelected(null)}
-            title="Replay Failed Outbox Event"
-          >
+          <Modal open={true} onClose={() => setSelected(null)} title="Replay Failed Outbox Event">
             <div className="modal-body-stack">
               <p>
-                Are you sure you want to replay this failed event? It will be re-queued with
-                retry count reset to 0.
+                Are you sure you want to replay this failed event? It will be re-queued with retry count reset
+                to 0.
               </p>
               <div className="info-box">
-                <div><strong>Event:</strong> {selected.eventType}</div>
-                <div><strong>Aggregate:</strong> {selected.aggregateType} / {selected.aggregateId}</div>
-                <div><strong>Correlation ID:</strong> {selected.correlationId}</div>
-                <div><strong>Failed attempts:</strong> {selected.retryCount}</div>
+                <div>
+                  <strong>Event:</strong> {selected.eventType}
+                </div>
+                <div>
+                  <strong>Aggregate:</strong> {selected.aggregateType} / {selected.aggregateId}
+                </div>
+                <div>
+                  <strong>Correlation ID:</strong> {selected.correlationId}
+                </div>
+                <div>
+                  <strong>Failed attempts:</strong> {selected.retryCount}
+                </div>
               </div>
 
-              {replayError && <p className="form-error" role="alert">{replayError}</p>}
+              {replayError && (
+                <p className="form-error" role="alert">
+                  {replayError}
+                </p>
+              )}
 
               <div className="modal-actions">
-                <Button
-                  variant="ghost"
-                  onClick={() => setSelected(null)}
-                  disabled={replayMutation.isPending}
-                >
+                <Button variant="ghost" onClick={() => setSelected(null)} disabled={replayMutation.isPending}>
                   Cancel
                 </Button>
                 <Button

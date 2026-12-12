@@ -63,6 +63,33 @@ public class TicketCommandTests : IDisposable
 
     public void Dispose() { }
 
+    [Fact]
+    public async Task CustomerReply_ReopensOnceAndRestartsSla()
+    {
+        var (db, ticket, _) = Seed(Guid.NewGuid(), TicketStatus.Resolved);
+        ticket.ResolvedAt = DateTimeOffset.UtcNow.AddHours(-47);
+        db.SaveChanges();
+        var handler = new AddTicketMessageCommandHandler(db, new TestSlaPolicyService());
+        var request = new AddTicketMessageCommand(ticket.Id, null, "Customer", MessageType.CustomerMessage, true, "Still broken", "retry");
+        await handler.Handle(request, default);
+        await handler.Handle(request, default);
+        Assert.Equal(TicketStatus.InProgress, ticket.Status);
+        Assert.Null(ticket.ResolvedAt);
+        Assert.True(ticket.ResolutionDeadline > DateTimeOffset.UtcNow);
+        Assert.Single(db.Notifications);
+        Assert.Single(db.TicketMessages);
+    }
+
+    [Fact]
+    public async Task Resolve_WaitingTicket_EncodesFreeText()
+    {
+        var (db, ticket, _) = Seed(Guid.NewGuid(), TicketStatus.WaitingForCustomer);
+        const string notes = "Changed \"region\"\nRetested.";
+        await new ResolveTicketCommandHandler(db).Handle(new(ticket.Id, "Update", notes), default);
+        var json = System.Text.Json.JsonDocument.Parse(db.TicketEvents.Single(e => e.EventType == "TicketResolved").PayloadJson);
+        Assert.Equal(notes, json.RootElement.GetProperty("notes").GetString());
+    }
+
     // ---- StartWorkCommand ----
 
     [Theory]

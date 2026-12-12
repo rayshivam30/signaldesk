@@ -73,7 +73,7 @@ public sealed class OpenSearchTicketIndexWorker(
                     ticket.AssignedAgentId, ticket.AssignedAgent?.FullName, ticket.AssignedTeamId,
                     ticket.AssignedTeam?.Name, ticket.Subject, ticket.Description, ticket.Status, ticket.Priority,
                     ticket.FirstResponseDeadline, ticket.ResolutionDeadline, ticket.FirstRespondedAt,
-                    ticket.ResolvedAt, ticket.CreatedAt, ticket.UpdatedAt);
+                    ticket.ResolvedAt, ticket.CreatedAt, ticket.UpdatedAt) { Version = ticket.Version, ResolutionSlaPausedAt = ticket.ResolutionSlaPausedAt };
                 bulk.Append(JsonSerializer.Serialize(new { index = new { _index = IndexName, _id = ticket.Id } })).Append('\n');
                 bulk.Append(JsonSerializer.Serialize(dto, JsonOptions)).Append('\n');
             }

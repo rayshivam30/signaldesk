@@ -176,7 +176,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000001"),
-                Number      = 1L,
                 Customer    = Customer1Id,
                 Subject     = "Cannot log in — password reset loop",
                 Description = "I reset my password three times but the portal keeps sending me back to the login page. " +
@@ -189,7 +188,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000002"),
-                Number      = 2L,
                 Customer    = Customer2Id,
                 Subject     = "Billing statement shows wrong amount",
                 Description = "My invoice for October shows $850 but the agreed contract price is $750/month. " +
@@ -202,7 +200,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000003"),
-                Number      = 3L,
                 Customer    = Customer1Id,
                 Subject     = "API rate limit errors in production",
                 Description = "Since the deploy last Thursday our integration receives HTTP 429 from your API. " +
@@ -215,7 +212,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000004"),
-                Number      = 4L,
                 Customer    = Customer3Id,
                 Subject     = "Export to CSV not working",
                 Description = "When I click Export → CSV on the reports page nothing happens. The spinner appears " +
@@ -228,7 +224,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000005"),
-                Number      = 5L,
                 Customer    = Customer2Id,
                 Subject     = "Dashboard data not updating in real time",
                 Description = "Metrics on the main dashboard appear frozen. Refreshing the page fixes it temporarily " +
@@ -241,7 +236,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000006"),
-                Number      = 6L,
                 Customer    = Customer3Id,
                 Subject     = "Request for additional user licences",
                 Description = "We'd like to add 5 more seats to our account. Please confirm pricing and lead time.",
@@ -253,7 +247,6 @@ public static class DemoDataSeeder
             new
             {
                 Id          = Guid.Parse("b0000000-0000-0000-0000-000000000007"),
-                Number      = 7L,
                 Customer    = Customer1Id,
                 Subject     = "Onboarding documentation request",
                 Description = "Can you share the onboarding guide for new admin users? We have three new hires starting next Monday.",
@@ -272,7 +265,7 @@ public static class DemoDataSeeder
             {
                 Id              = def.Id,
                 OrganizationId  = OrgId,
-                TicketNumber    = def.Number,
+                // Use the database sequence just like user-created tickets.
                 CustomerId      = def.Customer,
                 AssignedAgentId = def.Agent,
                 AssignedTeamId  = def.Agent.HasValue ? TeamId : null,
@@ -386,12 +379,10 @@ Enter a new password of at least 12 characters and confirm it. Click **Save**.
             UpdatedAt      = now.AddDays(-30),
         });
 
-        await db.SaveChangesAsync(ct);
+        db.PreserveSeedDates = true;
+        try { await db.SaveChangesAsync(ct); }
+        finally { db.PreserveSeedDates = false; }
 
-        logger.LogInformation(
-            "Demo seed complete. Org: acme-support | " +
-            "Logins: admin@acme-support.demo, sam@acme-support.demo | " +
-            "Password: {Password}",
-            DemoPassword);
+        logger.LogInformation("Demo organization seeded.");
     }
 }

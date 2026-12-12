@@ -12,7 +12,9 @@
 import { create } from 'zustand'
 import { orgSettingsApi } from '@/api/orgSettings'
 
+let generation = 0
 interface OrgState {
+  reset: () => void
   name: string
   timezone: string
   loaded: boolean
@@ -21,17 +23,22 @@ interface OrgState {
 }
 
 export const useOrgStore = create<OrgState>((set) => ({
+  reset: () => {
+    generation++
+    set({ name: '', timezone: 'UTC', loaded: false })
+  },
   name: '',
   timezone: 'UTC',
   loaded: false,
 
   fetchSettings: async () => {
+    const current = ++generation
     try {
       const res = await orgSettingsApi.get()
-      set({ name: res.data.name, timezone: res.data.timezone, loaded: true })
+      if (current === generation) set({ name: res.data.name, timezone: res.data.timezone, loaded: true })
     } catch {
       // Non-fatal — fall back to browser local time
-      set({ loaded: true })
+      if (current === generation) set({ loaded: true })
     }
   },
 
